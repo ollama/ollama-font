@@ -13,6 +13,7 @@ For a website, copy `fonts/web` and load `ollama.css`:
 ```css
 font-family: "Ollama", sans-serif;
 font-family: "Ollama Rounded", sans-serif;
+font-family: "Ollama Mono", monospace;
 ```
 
 ## Build

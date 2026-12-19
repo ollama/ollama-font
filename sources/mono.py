@@ -1,0 +1,318 @@
+"""Ollama Mono: the letters of Ollama on a fixed grid.
+
+It relates to Ollama as SF Mono does to SF:
+
+  1. The weight, heights and curved ends are Ollama's. So is every letter that fits: n, h, u, v, x and z keep their width.
+  2. Round letters narrow by about 5%, capitals by 5 to 20%, m and w by 20 to 30%. A narrowed letter takes its horizontal drawing from a
+     heavier weight, so its strokes come out as thick as before. m, w, M and W are drawn a little lighter, or they would clog.
+  3. f, t and r are half as wide again: their curves reach further and their crossbars are longer.
+  4. i, j, l, r, I and 1 get flat serifs, which fill the cell and tell them apart.
+  5. Code signs are drawn for code: hyphen, equals, plus, less, greater and asterisk share one height, dots are larger, and brackets
+     centre on the capitals. Zero has a slash.
+  6. Quotes and commas are Inter's slanted ones, which stay lighter than round ones among code. ss03 makes them round, as in Ollama.
+"""
+import contextlib, unicodedata
+import numpy as np
+from fontTools import subset
+from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
+from fontTools.varLib.iup import iup_delta
+from fontTools.varLib.models import VariationModel, supportScalar
+import inter, italic, ollama
+W3 = [0, -1, 1]                                          # Regular, Thin, Black
+FAMILY, VERSION = "Ollama Mono", "1.000"
+
+@contextlib.contextmanager
+def one_axis():
+    """The other fonts have two axes, size and weight. This one has only weight, so it is written with three masters."""
+    old = inter.M, inter.MODEL, inter.SUPPORTS
+    inter.M, inter.MODEL, inter.SUPPORTS = W3, VariationModel([{}, {"wght": -1}, {"wght": 1}], axisOrder=["wght"]), [{}, {"wght": (-1, -1, 0)}, {"wght": (0, 1, 1)}]
+    try: yield
+    finally: inter.M, inter.MODEL, inter.SUPPORTS = old
+CELL = 1266                                              # .618em, as in SF Mono, so a line holds the same number of characters
+EM, MID = 2048, 660                                      # the height that hyphen, equals, plus, less, greater and asterisk share
+
+# ---- Reading Ollama -------------------------------------------------------------------------------------------------
+class Source:
+    def __init__(self, font): self.font, self.cache = font, {}
+    def masters(self, n):
+        if n not in self.cache:
+            c, ctrl = self.font["glyf"]._getCoordinatesAndControls(n, self.font["hmtx"].metrics); base = np.array(c, float); ms = [base.copy() for _ in W3]
+            for v in self.font["gvar"].variations.get(n, []):
+                d = np.array(iup_delta(v.coordinates, [tuple(p) for p in c], list(ctrl.endPts)) if None in v.coordinates else v.coordinates, float)
+                for m, w in zip(ms, W3): m += supportScalar({"wght": w}, v.axes) * d
+            g = self.font["glyf"][n]; self.cache[n] = [m - [m[-4, 0], 0] for m in ms] if not g.isComposite() else ms, ctrl
+        return self.cache[n]
+    def at(self, n, w): ms, _ = self.masters(n); return ms[0] + ((ms[1] - ms[0]) * -w if w < 0 else (ms[2] - ms[0]) * w)
+    def flat(self, n, w):
+        """The points of a glyph with its parts put together, without the four that hold its width."""
+        g = self.font["glyf"][n]
+        if not g.isComposite(): return self.at(n, w)[:-4]
+        return np.vstack([self.flat(c.glyphName, w) + o for c, o in zip(g.components, self.at(n, w))])
+    def shape(self, n):
+        g = self.font["glyf"][n]
+        if not g.isComposite(): return [f & 1 for f in g.flags], list(g.endPtsOfContours)
+        F, E = [], []
+        for c in g.components: f, e = self.shape(c.glyphName); E += [x + len(F) for x in e]; F += f
+        return F, E
+    def stem(self, w): return np.ptp(self.at("l", w)[:-4, 0])
+    def bar(self, w): ys = sorted({round(y, 1) for y in self.at("H", w)[:-4, 1]}); return ys[2] - ys[1]
+
+def solve(fn, target, lo, hi):
+    """Where fn, which falls as it goes, reaches target."""
+    for _ in range(50):
+        m = (lo + hi) / 2
+        if fn(m) > target: lo = m
+        else: hi = m
+    return (lo + hi) / 2
+
+mix = lambda v, w: v[0] + (v[1] - v[0]) * max(0, w) if isinstance(v, tuple) else v
+class Pen:
+    def __init__(self, src, w):
+        self.src, self.w, self.stem, self.bar = src, w, src.stem(w), src.bar(w); self.xh = src.at("x", w)[:-4, 1].max(); self.cap = src.at("H", w)[:-4, 1].max(); self.s = self.stem * mix((1, .93), w)
+    def fit(self, n, width, share=.5, stroke=1.0, height=None, heavy=1.0):
+        """Ollama's glyph at another width. Its strokes keep their thickness, times stroke."""
+        src, w = self.src, self.w; ink = lambda q: np.ptp(src.flat(n, q)[:, 0]); S = self.s * mix(stroke, w)
+        q = solve(lambda q: ink(q) / src.stem(q), width / S, -1.3, 1.6); x = src.flat(n, q)[:, 0] * width / ink(q)
+        p = np.c_[x, src.flat(n, q if n in DIAGONAL else w)[:, 1]]      # diagonals come from one weight, or they would bend
+        if height:                                       # (times, centre): taller or shorter, with the same care for level strokes
+            times, centre = height; r = solve(lambda r: 1 / src.bar(r), times / (self.bar * mix(heavy, w)), -1.3, 1.6); y = src.flat(n, r)[:, 1]; mid = (y.min() + y.max()) / 2
+            p[:, 1] = (y - mid) * times + (centre if centre is not None else mid)
+        return place(p, share)
+    def move(self, n, share=.5, size=1.0, up=0):
+        p = self.src.flat(n, self.w).copy(); b = p[:, 1].min() if size != 1 else 0; return place(np.c_[p[:, 0] * size, (p[:, 1] - b) * size + b + up], share)
+DIAGONAL = set("NKXVWYkvwx")
+def place(p, share):
+    lo, hi = p[:, 0].min(), p[:, 0].max(); return p + [(CELL - (hi - lo)) * share - lo, 0]
+
+# ---- Letters and figures: width against Ollama's at Regular and Black, and how much of the space left over goes on the left ------
+K = .98
+TABLE = dict(a=(.97, .97, .43), b=(.95, .94, .56), c=(.95, .96, .505), d=(.95, .94, .44), e=(.95, .94, .52), g=(.95, .95, .415), h=(1.01, .98, .5), k=(.99, .97, .68),
+    m=(.71, .69, .5), n=(1.01, .98, .5), o=(.95, .94, .5), p=(.95, .94, .56), q=(.95, .94, .44), s=(.99, .96, .5), u=(1.01, .98, .5), v=(1.01, .98, .5), w=(.80, .735, .5),
+    x=(1.02, .99, .5), y=(1.01, .98, .495), z=(1.02, 1.0, .5), A=(.90, .88, .5), B=(.92, .90, .62), C=(.85, .85, .56), D=(.87, .86, .64), E=(.95, .95, .55), F=(.97, .97, .61),
+    G=(.81, .82, .53), H=(.83, .81, .5), J=(1.03, 1.0, .41), K=(.93, .91, .8), L=(.98, .96, .65), N=(.83, .82, .5), O=(.80, .80, .5), P=(.94, .93, .61), Q=(.80, .80, .5),
+    R=(.92, .91, .63), S=(.93, .93, .52), T=(.94, .94, .5), U=(.89, .88, .5), V=(.90, .89, .5), X=(.93, .91, .5), Y=(.95, .92, .5), Z=(.93, .92, .5),
+    zero=(.95, .95, .5), two=(.98, .98, .5), three=(.98, .96, .5), four=(.96, .92, .6), five=(.98, .98, .49), six=(.98, .97, .52), seven=(1.01, 1.0, .52), eight=(.97, .96, .52), nine=(.98, .97, .48))
+STROKE = dict(m=(.90, .80), w=(.86, .72), M=(.93, .84), W=(.84, .66), N=(.95, .90))
+MOST = 598 / 618                                         # no letter is wider than this much of the cell
+def letter(pen, n, base):
+    a, b, share = TABLE[base]; natural = np.ptp(pen.src.flat(base, pen.w)[:, 0]); w = min(natural * mix((a, b), pen.w) * K, CELL * MOST)
+    if base != n: w *= np.ptp(pen.src.flat(n, pen.w)[:, 0]) / natural
+    p = pen.fit(n, min(w, CELL * MOST), share, STROKE.get(base, 1.0))
+    if n in LOWER: points, times = LOWER[n]; p[points, 1] *= times     # the middle of w and W stops short, which lets light in
+    return p
+LOWER = {"W": ([*range(9, 19), *range(29, 37)], .84), "w": ([*range(8, 16), *range(25, 35)], .88)}
+
+# ---- Letters drawn for the grid ---------------------------------------------------------------------------------------
+e = lambda v: v * EM
+def poly(*pts): return np.array(pts, float), [1] * len(pts), [len(pts) - 1]
+def join(*parts):
+    P, F, E = [], [], []
+    for p, f, en in parts: E += [x + len(F) for x in en]; F += list(f); P.append(p)
+    return np.vstack(P), F, E
+def rect(l, b, r, t): return poly((l, b), (l, t), (r, t), (r, b))
+def by(w, thin, regular, black): return e(regular + (black - regular) * w if w >= 0 else regular + (regular - thin) * w)
+
+def slab(pen, top):
+    """i and l: a stem on a wide foot, with a flag to the left."""
+    w = pen.w; t = pen.bar * .88; c = by(w, .3245, .3245, .3155); l, r = c - pen.s / 2, c + pen.s / 2; L, R, F = by(w, .110, .101, .066), by(w, .530, .540, .552), by(w, .118, .105, .081)
+    return poly((L, 0), (L, t), (l, t), (l, top - t), (F, top - t), (F, top), (r, top), (r, t), (R, t), (R, 0))
+def draw_i(pen): return slab(pen, pen.xh)
+def draw_l(pen): return slab(pen, pen.src.at("l", pen.w)[:-4, 1].max())
+def draw_I(pen):
+    w, t, c = pen.w, pen.bar * .95, CELL / 2; s = pen.s * 1.04 / 2; h = by(w, .178, .186, .236); H = pen.cap
+    return poly((c - h, 0), (c - h, t), (c - s, t), (c - s, H - t), (c - h, H - t), (c - h, H), (c + h, H), (c + h, H - t), (c + s, H - t), (c + s, t), (c + h, t), (c + h, 0))
+def draw_one(pen):
+    w, t = pen.w, pen.bar * .95; p = pen.src.at("one", w)[:-4]; c = by(w, .336, .3345, .334); s = pen.s * 1.02 / 2; l, r = c - s, c + s; L, R = by(w, .098, .084, .071), by(w, .566, .575, .588); d = l - p[2, 0]
+    return poly((r, p[0, 1]), (r, t), (R, t), (R, 0), (L, 0), (L, t), (l, t), (l, p[3, 1]), (p[4, 0] + d, p[4, 1]), (p[5, 0] + d, p[5, 1]), (p[6, 0] + d, p[6, 1]), (p[7, 0] + d, p[7, 1]))
+
+def reach(p, outer, inner, o, i, o2, i2, end, end2):
+    """Carry a curved end further. Each side of the stroke is stretched from its own side of the stem, so both curves stay even."""
+    for side, a, b in ((outer, o, o2), (inner, i, i2)):
+        for k in side: p[k, 0] = b + (p[k, 0] - a) * (end2 - b) / (end - a)
+def draw_f(pen):
+    w = pen.w; p = pen.src.at("f", w)[:-4].copy(); l, r, E = p[4, 0], p[18, 0], p[11, 0]; l2 = by(w, .238, .231, .202); r2, E2 = l2 + pen.s, by(w, .525, .537, .577)
+    reach(p, range(5, 11), range(13, 18), l, r, l2, r2, E, E2); p[4, 0], p[18, 0] = l2, r2; p[11:13, 0] = E2; p[[0, 1], 0] = by(w, .520, .530, .572); p[[2, 3], 0] = by(w, .095, .087, .060)
+    return p, *pen.src.shape("f")
+def draw_t(pen):
+    w = pen.w; p = pen.src.at("t", w)[:-4].copy(); l, r, E = p[4, 0], p[5, 0], p[11, 0]; l2 = by(w, .224, .217, .180); r2, E2 = l2 + pen.s, by(w, .505, .516, .541)
+    reach(p, range(13, 18), range(6, 11), l, r, l2, r2, E, E2); p[4, 0], p[5, 0] = l2, r2; p[11:13, 0] = E2; p[[0, 1], 0] = by(w, .500, .510, .533); p[[2, 3], 0] = by(w, .085, .076, .042)
+    return p, *pen.src.shape("t")
+def draw_r(pen):
+    w, t = pen.w, pen.bar * .88; p = pen.src.at("r", w)[:-4].copy(); l, r, E = p[0, 0], p[17, 0], p[9, 0]; l2 = by(w, .215, .205, .140); r2, E2 = l2 + pen.s, by(w, .545, .553, .585); notch = p[2, 0] - r
+    reach(p, range(4, 9), range(11, 17), r, r, r2, r2, E, E2); p[[0, 1], 0] = l2; p[17, 0] = r2; p[[2, 3], 0] = r2 + notch; p[9:11, 0] = E2
+    return join((p, *pen.src.shape("r")), rect(by(w, .105, .095, .044), 0, by(w, .435, .445, .455), t), rect(by(w, .100, .090, .036), pen.xh - t, l2 + pen.s * .5, pen.xh))
+def draw_j(pen):
+    w, t = pen.w, pen.bar * .88; n = "uni0237"; p = pen.src.at(n, w)[:-4].copy(); l, r, E = p[0, 0], p[1, 0], p[8, 0]; l2 = by(w, .355, .345, .287); r2, E2 = l2 + pen.s, by(w, .135, .125, .085)
+    reach(p, range(2, 8), range(10, 15), r, l, r2, l2, E, E2); p[0, 0], p[1, 0] = l2, r2; p[8:10, 0] = E2
+    return join((p, *pen.src.shape(n)), rect(by(w, .118, .105, .081), pen.xh - t, l2 + pen.s * .5, pen.xh))
+def draw_M(pen):
+    """Two stems, and a point that stops above the line."""
+    w, H = pen.w, pen.cap; s = pen.s * 1.04 * mix(STROKE["M"], w); x = by(w, .056, .049, .040); a, hd = s * 1.10, s * 1.14; c, v, V = CELL / 2, s * .42, H * .30; m = (H - V) / (c - v - x - a + hd); Y = H - m * (s - a + hd)
+    q = [(x, 0), (x, H), (x + a, H), (c, H - m * (c - x - a)), (CELL - x - a, H), (CELL - x, H), (CELL - x, 0), (CELL - x - s, 0), (CELL - x - s, Y), (c + v, V), (c - v, V), (x + s, Y), (x + s, 0)]
+    return poly(*q)
+def draw_ldot(pen):
+    d = pen.src.flat("period", pen.w); d = d - (d.min(0) + d.max(0)) / 2
+    return join(draw_l(pen), (d + [by(pen.w, .480, .490, .548), pen.xh * .55], *pen.src.shape("period")))
+DRAWN = {"ldot": draw_ldot, "dotlessi": draw_i, "uni0237": draw_j, "l": draw_l, "I": draw_I, "one": draw_one, "f": draw_f, "t": draw_t, "r": draw_r, "M": draw_M}
+
+# ---- Signs ------------------------------------------------------------------------------------------------------------------
+def signs(pen):
+    w = pen.w; f, m = pen.fit, pen.move; W = lambda a, b=None: e(mix((a, a if b is None else b), w)); wide = W(.500, .530)
+    def level(n, width, **k): p = f(n, width, **k); p[:, 1] += MID - (p[:, 1].min() + p[:, 1].max()) / 2; return p
+    def lift(p, up): p[:, 1] += up; return p
+    dot = mix((1.22, 1.08), w); out = {n: level(n, wide) for n in ("equal", "plus", "minus", "plusminus", "divide", "asciitilde", "approxequal", "notequal")}
+    out["hyphen"] = level("hyphen", W(.430, .450))       # shorter than the minus, for model names
+    out.update({n: level(n, W(.440, .480)) for n in ("less", "greater", "lessequal", "greaterequal", "multiply")})
+    for n in ("period", "comma", "comma.ss03"): out[n] = m(n, size=dot)
+    high = out["period"].copy(); high[:, 1] += pen.xh + 24 - high[:, 1].max(); out["colon"] = np.vstack([out["period"], high]); out["semicolon"], out["semicolon.ss03"] = np.vstack([out["comma"], high]), np.vstack([out["comma.ss03"], high])
+    middle = out["period"].copy(); middle[:, 1] += MID - (middle[:, 1].min() + middle[:, 1].max()) / 2; out["periodcentered"] = middle
+    out["asterisk"] = level("asterisk", W(.490, .530), height=(1.24, None)); out["underscore"] = lift(f("underscore", W(.560)), -e(.070))
+    out["bar"] = np.c_[m("bar")[:, 0], np.interp(m("bar")[:, 1], [m("bar")[:, 1].min(), m("bar")[:, 1].max()], [e(-.205), e(.80)])]
+    for n in ("slash", "backslash"): out[n] = lift(f(n, W(.420, .470)), e(.022))
+    for n, x, s in (("parenleft", .235, .56), ("parenright", .235, .44), ("bracketleft", .250, .56), ("bracketright", .250, .44), ("braceleft", .355, .48), ("braceright", .355, .52)): out[n] = lift(f(n, W(x, x * 1.18), s), e(.030))
+    for n, a, b, s in (("numbersign", .560, .590, .95), ("dollar", .495, .540, 1), ("percent", .598, .598, .78), ("ampersand", .545, .590, .95), ("Euro", .520, .560, 1), ("sterling", .490, .530, 1), ("yen", .520, .590, 1), ("question", .415, .470, 1),
+        ("asciicircum", .400, .440, 1), ("section", .430, .470, 1), ("paragraph", .500, .540, .95), ("cent", .460, .510, 1)): out[n] = f(n, W(a, b), stroke=(s, s * .9))
+    out["endash"] = level("endash", W(.540)); out["emdash"] = level("emdash", float(CELL)); b = m("bullet", size=1.06); b[:, 1] += MID - (b[:, 1].min() + b[:, 1].max()) / 2; out["bullet"] = b
+    for n, t in EVEN.items():                            # arrows, keys and shapes shrink evenly
+        if n not in pen.src.font["glyf"].glyphs: continue
+        t = min(t, CELL * .95 / np.ptp(pen.src.flat(n, w)[:, 0])); q = f(n, np.ptp(pen.src.flat(n, w)[:, 0]) * t, stroke=t ** .4, heavy=t ** .4, height=(t, None)); q[:, 1] += (MID if n in LEVEL else 745) - (q[:, 1].min() + q[:, 1].max()) / 2; out[n] = q
+    r = out["period"]; r = r - r.mean(0); r = r * min(.72, e(.155) / np.ptp(r[:, 0])); r[:, 1] -= r[:, 1].min() + 13; r[:, 0] -= (r[:, 0].min() + r[:, 0].max()) / 2
+    out["ellipsis"] = np.vstack([r + [CELL * (k + .5) / 3, 0] for k in range(3)])
+    quote = pen.src.flat("commaaccentright.cn", w); quote = quote - [quote[:, 0].min(), 0]; room = np.ptp(quote[:, 0]); d = f("d", CELL - 70 - room - by(w, 50, 46, 24) / EM, 0); out["dcaron"] = np.vstack([d + [30, 0], quote + [CELL - 30 - room, 0]])
+    return {n: p for n, p in out.items() if p is not None}
+
+ARROWS = ("arrowleft", "arrowright", "arrowup", "arrowdown", "arrowboth", "arrowupdn", "uni2196", "uni2197", "uni2198", "uni2199", "carriagereturn")
+EVEN = {**dict.fromkeys(ARROWS, .79), "arrowboth": .62, "arrowupdn": .70, "copyright": .78, "registered": .92, "placeofinterestsign": .74, "uni2325": .80, "uni21E7": .80, "uni2303": .80, "filledbox": .74, "uni25A1": .74, "circlewhite": .74, "circleblack": .74, "dngb_check": .80, "dngb_ballotx": .80, "infinity": .68}
+LEVEL = {"arrowleft", "arrowright", "arrowboth", "infinity"}
+UNICODES = [*range(0x20, 0x7F), *range(0xA0, 0x180), 0x192, *range(0x218, 0x21C), 0x237, 0x2C6, 0x2C7, *range(0x2D8, 0x2DE), *range(0x300, 0x305), *range(0x306, 0x30D), 0x326, 0x327, 0x328, 0x1E9E, 0x1EF2, 0x1EF3, 0x2010, 0x2011, 0x2013, 0x2014,
+    *range(0x2018, 0x201F), 0x2020, 0x2021, 0x2022, 0x2026, 0x2030, 0x2039, 0x203A, 0x2044, 0x20AC, 0x2122, *range(0x2190, 0x219A), 0x21B5, 0x2212, 0x2215, 0x2219, 0x221E, 0x2248, 0x2260, 0x2264, 0x2265, 0x2318, 0x2325, 0x21E7, 0x2303, 0x25A0, 0x25A1, 0x25CB, 0x25CF, 0x2713, 0x2717]
+
+def text_size(path): return instantiateVariableFont(TTFont(path, recalcTimestamp=False), {"opsz": 14})
+def slanted_quotes(font):
+    """Trade Ollama's round quotes and commas back for Inter's."""
+    for n in font.getGlyphOrder(): font["gvar"].variations.get(n)
+    old = ollama.DEFAULTS; ollama.DEFAULTS = ("ss03",)
+    try: ollama.alternates(font)
+    finally: ollama.DEFAULTS = old
+
+@one_axis()
+def build(path):
+    font = text_size(path); slanted_quotes(font); cm = font.getBestCmap(); absent = [hex(u) for u in UNICODES if u not in cm]
+    opt = subset.Options(); opt.layout_features = ["ccmp", "locl", "mark", "mkmk", "zero", "ss03"]; opt.name_IDs = ["*"]; opt.notdef_outline = True; opt.glyph_names = True; opt.drop_tables += ["DSIG"]
+    s = subset.Subsetter(opt); s.populate(unicodes=UNICODES); s.subset(font); glyf, order = font["glyf"], font.getGlyphOrder(); src = Source(font)
+    for n in order: font["gvar"].variations.get(n); glyf[n]
+    pens = [Pen(src, w) for w in W3]; classes = font["GDEF"].table.GlyphClassDef.classDefs; cover = font.getBestCmap(); ALSO = {".notdef", "zero.slash"} | {b for st in inter.singles(font, "ss03") for b in st.values()}
+    marks = {n for n in order if classes.get(n) == 3 or n not in cover.values() and n not in ALSO}      # accents, and the parts that letters are built from
+    made, shape, parts = {}, {}, {}; signed = [signs(p) for p in pens]
+    letters = {n: unicodedata.normalize("NFD", chr(u))[0] for u, n in cover.items()}; names = {chr(u): n for u, n in cover.items()}
+    for n in order:
+        if n in marks: continue
+        g = glyf[n]; root = n.split(".")[0]
+        if not g.isComposite() and g.numberOfContours == 0: made[n] = None; continue
+        if n in DRAWN: r = [DRAWN[n](p) for p in pens]; made[n] = [x[0] for x in r]; shape[n] = r[0][1:]; continue
+        if n in signed[0]: made[n] = [x[n] for x in signed]; shape[n] = src.shape(n); continue
+        if g.isComposite() and len(g.components) > 1 and all(c.glyphName in marks for c in g.components[1:]) and g.components[0].glyphName not in marks: parts[n] = [c.glyphName for c in g.components]; continue
+        base = root if root in TABLE else names.get(letters.get(n, ""), ""); base = base if base in TABLE else {"eogonek": "e", "aogonek": "a", "uogonek": "u", "oslash": "o", "Oslash": "O", "dcroat": "d", "hbar": "h", "Eth": "D", "Dcroat": "D"}.get(root, "")
+        if base: made[n] = [letter(p, n, base) for p in pens]
+        else:
+            made[n] = []
+            for p in pens: ink = np.ptp(src.flat(n, p.w)[:, 0]); made[n].append(p.fit(n, min(ink, CELL * .94), stroke=min(1, (CELL * .94 / ink) ** .35)) if ink > CELL * .94 else p.move(n))
+        shape[n] = src.shape(n)
+
+    # Accents keep their place over the letter: over the stem in letters drawn for the grid, over the middle in the others.
+    def carry(n):
+        """For each master, how a position over this letter in Ollama becomes one here."""
+        out = []
+        for i, p in enumerate(pens):
+            old = src.flat(n, p.w); new = made[n][i] if made.get(n) is not None else old
+            if n in DRAWN and n != "M":
+                y = p.xh * .4; a, b = span(old, src.shape(n), y), span(new, shape[n], y); out.append((np.mean(a), np.mean(b), 1.0))
+            else: out.append(((old[:, 0].min() + old[:, 0].max()) / 2, (new[:, 0].min() + new[:, 0].max()) / 2, np.ptp(new[:, 0]) / np.ptp(old[:, 0])))
+        return out
+    moves = {n: carry(n) for n in made if made[n] is not None}
+    for n, pts in made.items():
+        if pts is None: font["hmtx"][n] = (CELL, 0); font["gvar"].variations[n] = []; continue
+        F, E = shape[n]; starts = [0, *(x + 1 for x in E)]
+        inter.write_outline(font, n, [([inter.contour(p[a:b], F[a:b]) for a, b in zip(starts, starts[1:])], CELL) for p in pts])
+    todo = dict(parts)
+    while todo:
+        for n in [n for n in todo if todo[n][0] not in todo]:
+            base, *rest = todo.pop(n); full = []
+            for i, p in enumerate(pens):
+                m = src.masters(n)[0][i].copy(); old, new, k = moves[base][i]; m[0, 0] = 0
+                for j, c in enumerate(rest, 1): q = src.flat(c, p.w)[:, 0]; mid = (q.min() + q.max()) / 2; m[j, 0] = new + (mid + m[j, 0] - old) * k - mid
+                m[-4] = [0, 0]; m[-3] = [CELL, 0]; full.append(m)
+                for j, c in enumerate(rest, 1): q = src.flat(c, p.w)[:, 0] + full[-1][j, 0]; full[-1][j, 0] += max(0, 8 - q.min()) - max(0, q.max() - CELL + 8)      # bring a long accent inside the cell
+            moves[n] = moves[base]
+            for c, (x, y) in zip(glyf[n].components, np.round(full[0])): c.x, c.y = int(x), int(y)
+            glyf[n].recalcBounds(glyf); inter.write_deltas(font, n, full, [], CELL, glyf[n].xMin)
+    for n in marks: font["hmtx"][n] = (0, font["hmtx"][n][1])
+    anchors(font, moves); default_zero(font); title(font); finish(font); return font
+
+def span(p, shape, y):
+    """The first stroke a level line at y runs through."""
+    F, E = shape; xs, a = [], 0
+    for e_ in E:
+        q = p[a:e_ + 1]; r = np.roll(q, -1, 0); a = e_ + 1
+        for u, v in zip(q, r):
+            if (u[1] <= y) != (v[1] <= y): xs.append(u[0] + (y - u[1]) / (v[1] - u[1]) * (v[0] - u[0]))
+    return sorted(xs)[:2]
+
+def anchors(font, moves):
+    for lk in font["GPOS"].table.LookupList.Lookup if "GPOS" in font else []:
+        for st in lk.SubTable:
+            st = getattr(st, "ExtSubTable", st)
+            for n, rec in zip(st.BaseCoverage.glyphs, st.BaseArray.BaseRecord) if st.__class__.__name__ == "MarkBasePos" else []:
+                for a in rec.BaseAnchor:
+                    if a and n in moves: old, new, k = moves[n][0]; a.XCoordinate = round(new + (a.XCoordinate - old) * k)
+
+def default_zero(font):
+    """The slashed zero is the default, and the zero feature turns the slash off."""
+    g, v = font["glyf"].glyphs, font["gvar"].variations; g["zero"], g["zero.slash"] = g["zero.slash"], g["zero"]; v["zero"], v["zero.slash"] = v["zero.slash"], v["zero"]
+    h = font["hmtx"].metrics; h["zero"], h["zero.slash"] = h["zero.slash"], h["zero"]
+
+def title(font):
+    nm = font["name"]; ps = FAMILY.replace(" ", ""); c = nm.getDebugName(0).split(". ")[0]
+    for i, v in {0: f"{c}. Modified by Ollama.", 1: FAMILY, 2: "Regular", 3: f"{ps}-Regular-{VERSION}", 4: FAMILY, 5: f"Version {VERSION}; based on Inter 4.1", 6: ps + "-Regular", 16: FAMILY, 17: "Regular", 25: ps}.items(): nm.removeNames(nameID=i); nm.setName(v, i, 3, 1, 0x409)
+    for k in font["fvar"].instances: k.postscriptNameID = nm.addMultilingualName({"en": f"{ps}-{nm.getDebugName(k.subfamilyNameID)}"}, minNameID=255, mac=False)
+    font["head"].fontRevision = float(VERSION)
+
+def finish(font):
+    for rec in font["GSUB"].table.FeatureList.FeatureRecord:
+        about = rec.Feature.FeatureParams
+        if rec.FeatureTag == "ss03" and about: font["name"].setName("Round quotes & commas", about.UINameID, 3, 1, 0x409)
+    inter.close(font); font["post"].isFixedPitch = 1; o = font["OS/2"]; o.usWinAscent, o.usWinDescent = -(-o.usWinAscent // 20) * 20, -(-o.usWinDescent // 20) * 20      # the same for the upright and the italic
+    o.panose.bFamilyType, o.panose.bProportion, o.xAvgCharWidth = 2, 9, CELL
+    for n in font.getGlyphOrder():
+        g = font["glyf"][n]
+        if hasattr(g, "xMin") and g.numberOfContours: font["hmtx"][n] = (font["hmtx"][n][0], g.xMin)
+
+@one_axis()
+def lean(font, path):
+    """The italic: every letter at the angle of Ollama Italic, with its curves corrected for the slant in the same way."""
+    upright = text_size(path); K, glyf, src, order = italic.K, font["glyf"], Source(font), font.getGlyphOrder(); pens = [Pen(Source(upright), w) for w in W3]
+    shift = [-K * p.xh / 2 for p in pens]; thick = [(p.s, p.bar) for p in pens]; cover = font.getBestCmap(); still = {n for u, n in cover.items() if u in italic.SYMBOLS and not glyf[n].isComposite()}
+    all_ = {n: [m.copy() for m in src.masters(n)[0]] for n in order}; middle = {n: (getattr(glyf[n], "yMin", 0) + getattr(glyf[n], "yMax", 0)) / 2 for n in order}
+    for n, ms in all_.items():
+        g = glyf[n]
+        if g.isComposite():
+            for m in ms: m[:-4, 0] += K * m[:-4, 1]
+            for c, (x, y) in zip(g.components, np.round(ms[0])): c.x, c.y = int(x), int(y)
+        elif g.numberOfContours > 0:
+            starts = [0, *(x + 1 for x in g.endPtsOfContours)]
+            for a, b in zip(starts, starts[1:]):
+                for m, d, q in zip(ms, shift, italic.lean([m[a:b].copy() for m in ms], thick, shift)): m[a:b] = m[a:b] + [K * middle[n] + d, 0] if n in still else q
+            g.coordinates = inter.GlyphCoordinates([tuple(map(round, p)) for p in ms[0][:-4]])
+    for n in sorted(order, key=lambda n: glyf[n].isComposite()):
+        if glyf[n].numberOfContours: glyf[n].recalcBounds(glyf); inter.write_deltas(font, n, all_[n], [], font["hmtx"][n][0], glyf[n].xMin)
+    italic.anchors(font); nm = font["name"]; ps = FAMILY.replace(" ", "")
+    for i, v in {2: "Italic", 3: f"{ps}-Italic-{VERSION}", 4: f"{FAMILY} Italic", 6: f"{ps}-Italic", 17: "Italic", 25: f"{ps}Italic"}.items(): nm.removeNames(nameID=i); nm.setName(v, i, 3, 1, 0x409)
+    for k in font["fvar"].instances:
+        style = nm.getDebugName(k.subfamilyNameID); style = "Italic" if style == "Regular" else f"{style} Italic"
+        k.subfamilyNameID = nm.addMultilingualName({"en": style}, minNameID=255, mac=False); k.postscriptNameID = nm.addMultilingualName({"en": f"{ps}-{style.replace(' ', '')}"}, minNameID=255, mac=False)
+    stat = font["STAT"].table; axis = next(i for i, a in enumerate(stat.DesignAxisRecord.Axis) if a.AxisTag == "ital")
+    for v in stat.AxisValueArray.AxisValue:
+        if getattr(v, "AxisIndex", None) == axis: v.Format, v.Value, v.Flags, v.ValueNameID = 1, 1, 0, nm.addMultilingualName({"en": "Italic"}, minNameID=255, mac=False); v.__dict__.pop("LinkedValue", None)
+    font["OS/2"].fsSelection = font["OS/2"].fsSelection & ~(1 << 6) | 1; font["head"].macStyle |= 2; font["post"].italicAngle = -italic.ANGLE
+    font["hhea"].caretSlopeRise, font["hhea"].caretSlopeRun = 2048, round(2048 * K); finish(font); return font
