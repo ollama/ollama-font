@@ -1,6 +1,6 @@
 """Ollama Mono: the letters of Ollama on a fixed grid.
 
-It relates to Ollama as SF Mono does to SF:
+What carries over, and what changes to fit the grid:
 
   1. The weight, heights and curved ends are Ollama's. So is every letter that fits: n, h, u, v, x and z keep their width.
   2. Round letters narrow by about 5%, capitals by 5 to 20%, m and w by 20 to 30%. A narrowed letter takes its horizontal drawing from a
@@ -10,7 +10,7 @@ It relates to Ollama as SF Mono does to SF:
   5. Code signs are drawn for code: hyphen, equals, plus, less, greater and asterisk share one height, dots are larger, and brackets
      centre on the capitals. Zero has a slash.
   6. Boxes, blocks and braille, which terminals draw with, are made in grid.py.
-  7. Quotes and commas are Inter's slanted ones, which stay lighter than round ones among code. ss03 makes them round, as in Ollama.
+  7. Quotes and commas are slanted, and stay lighter than round ones among code. ss03 makes them round, as in Ollama.
 """
 import contextlib, unicodedata
 import numpy as np
@@ -30,7 +30,7 @@ def one_axis():
     inter.M, inter.MODEL, inter.SUPPORTS = W3, VariationModel([{}, {"wght": -1}, {"wght": 1}], axisOrder=["wght"]), [{}, {"wght": (-1, -1, 0)}, {"wght": (0, 1, 1)}]
     try: yield
     finally: inter.M, inter.MODEL, inter.SUPPORTS = old
-CELL = 1266                                              # .618em, as in SF Mono, so a line holds the same number of characters
+CELL = 1266                                              # .618em
 EM, MID = 2048, 660                                      # the height that hyphen, equals, plus, less, greater and asterisk share
 
 # ---- Reading Ollama -------------------------------------------------------------------------------------------------
@@ -218,7 +218,7 @@ def add_grid(font, pen):
 
 def text_size(path): return instantiateVariableFont(TTFont(path, recalcTimestamp=False), {"opsz": 14})
 def slanted_quotes(font):
-    """Trade Ollama's round quotes and commas back for Inter's."""
+    """Trade Ollama's round quotes and commas for slanted ones."""
     for n in font.getGlyphOrder(): font["gvar"].variations.get(n)
     old = ollama.DEFAULTS; ollama.DEFAULTS = ("ss03",)
     try: ollama.alternates(font)

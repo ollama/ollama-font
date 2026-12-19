@@ -1,4 +1,4 @@
-"""Characters that terminals draw with: boxes, blocks, braille and small triangles. Inter has none, so they are made here.
+"""Characters that terminals draw with: boxes, blocks, braille and small triangles. Ollama has none, so they are made here.
 
 They fill the cell from edge to edge and the line from top to bottom, and reach a little past both, because a terminal rounds its
 cells to whole points and would otherwise leave gaps. They are the same at every weight, so a bold word does not break a box.
