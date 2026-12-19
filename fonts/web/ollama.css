@@ -7,8 +7,24 @@
 }
 
 @font-face {
+  font-family: "Ollama";
+  src: url("Ollama-Italic.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
   font-family: "Ollama Rounded";
   src: url("OllamaRounded.woff2") format("woff2");
   font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Ollama Rounded";
+  src: url("OllamaRounded-Italic.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: italic;
   font-display: swap;
 }

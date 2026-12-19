@@ -10,6 +10,8 @@ Weights, capital height, x-height and level or upright stroke ends are Inter's, 
   4. The bowl of a meets the stem closer to level.
   5. Inter's alternates as the default: the open 6 and 9, and round commas and quotes. The features that turn them on in Inter
      (cv03, cv04, ss03) turn them off here. The 1 in tables has no foot, and figures in tables sit closer together.
+  6. Rounder curves. Inter's bowls are slightly square. Here they move about 60% of the way to an ellipse, figures half as far.
+  7. Dots are 9% larger, and round commas and quotes 5%.
 """
 import numpy as np
 from fontTools import subset
@@ -17,7 +19,7 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
 import inter
 from inter import M, P, FLAT, contour
-FAMILY, VERSION = "Ollama", "1.000"
+FAMILY, VERSION = "Ollama", "1.100"
 
 # ---- The design, in numbers: (text, headlines) --------------------------------------------------------------------
 ASC = 1550                                               # Inter: 1490, level with the capitals
@@ -33,6 +35,10 @@ BEND, LONGER = .15, 8                                    # how far their ends ri
 TABLES = (1262, 1226)                                    # the width of a figure in tables (Inter: 1328, 1320)
 DEFAULTS = ("cv03", "cv04", "ss03")                      # Inter's alternates that trade places with the regular forms
 LEVEL = .6                                               # how far the bowl of a moves from Inter's slope toward level
+ROUNDER = .62                                            # how far a bowl moves from Inter's curve toward an ellipse
+BOWLS = {*"oceOQCGDbdpqgnmhuRPBSsa", "oslash", "Oslash", "ohorn", "Ohorn", "uhorn", "oe", "OE", "ae", "eth", "thorn", "Thorn", "Eth", "dcroat", "Dcroat", "hbar", "eng", *FLAT}
+BOWLS_FIGURES = {"zero", "two", "three", "five", "six", "eight", "nine"}        # half as far, or a narrow 0 comes to a point
+DOTS, COMMAS = 1.09, 1.05                                # their size, next to Inter's
 CROSSBARS = {("f", "f"): 36, ("f", "t"): 36, ("t", "f"): 16, ("t", "t"): 38, ("parenleft", "j"): 30}       # kerning added where strokes would meet, round ends included
 
 mix = lambda pair, o: pair[0] + (pair[1] - pair[0]) * o
@@ -126,6 +132,91 @@ DRAW = {"t": draw_t, "f": draw_f, "r": draw_r, "y": draw_y, "uni0237": draw_j, "
         "f.i": lambda pen, name: draw_f(pen, name, -4), "f.i.1": lambda pen, name: draw_f(pen, name, -4),
         **dict.fromkeys(("longs", "germandbls", "germandbls.1"), lambda pen, name: pen.keep(name, text_shape(pen, name)))}
 
+# ---- Curves and dots -------------------------------------------------------------------------------------------------
+def rounder(name, masters):
+    """Redraw each quarter of a bowl, from where it runs level to where it runs upright, closer to an ellipse."""
+    stem = name.split(".")[0]; much = ROUNDER if stem in BOWLS else ROUNDER / 2 if stem in BOWLS_FIGURES else 0
+    if not much: return masters
+    return [(list(cs), adv) for cs, (_, adv) in zip(zip(*(quarters(c, much) for c in zip(*(m[0] for m in masters)))), masters)]
+
+def quarters(masters, much):
+    def explicit(pts, flags):
+        out, n = [], len(pts)
+        for i in range(n):
+            out.append((pts[i], flags[i]))
+            if not flags[i] and not flags[(i + 1) % n]: out.append(((pts[i] + pts[(i + 1) % n]) / 2, True))
+        return out
+    ns = [explicit(*c) for c in masters]; first = ns[0]; N = len(first); flat = {}
+    for i, (p, on) in enumerate(first):
+        a, b = first[i - 1], first[(i + 1) % N]
+        if not on or a[1] and b[1]: continue
+        d = [inter.unit(v) for v in (p - a[0], b[0] - p) if np.hypot(*v) > 1]
+        for axis in (0, 1):
+            if all(abs(v[1 - axis]) < .03 for v in d): flat[i] = axis              # 0: runs level here, 1: upright
+    marks, arcs = sorted(flat), {}
+    for a, b in zip(marks, marks[1:] + [m + N for m in marks[:1]]):
+        between = [first[j % N][1] for j in range(a + 1, b)]
+        if flat[a] != flat[b % N] and min(np.abs(first[b % N][0] - first[a][0])) > 150 and len(between) >= 3 and between == [bool(j % 2) for j in range(len(between))]: arcs[a] = b - a
+    if not arcs: return masters
+    out = []
+    for n in ns:
+        i = start = next(iter(arcs)); c = []
+        while i < start + N:
+            j = i % N; c.append(n[j])
+            if j not in arcs: i += 1; continue
+            A, B, axis = n[j][0], n[(j + arcs[j]) % N][0], flat[j]; span = B - A; pts = [n[(j + k) % N][0] for k in range(arcs[j] + 1)]; t = np.linspace(0, 1, 24)[:, None]
+            run = np.vstack([(1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c_ for a, b, c_ in zip(pts[::2], pts[1::2], pts[2::2])]); go, stay = np.abs((run - A) / span).T[::-1 if axis else 1]
+            square = (8 * go[np.argmin(np.abs(go - (1 - stay)))] - 4) / 3; k = .75 * (square + (.5523 - square) * much)      # .5523 is an ellipse
+            along = np.array([1 - axis, axis]) * span; across = span - along; c += [(A + along * k, False), (B - across * k, False)]; i += arcs[j]
+        out.append(contour(*zip(*c)))
+    return out
+
+def dots(font):
+    """Enlarge the round dots, commas and quotes, and give them the room they take."""
+    src = inter.Source(font); glyf = font["glyf"]; order = font.getGlyphOrder(); new, wider = {}, {}
+    for n in order:
+        if glyf[n].isComposite() or glyf[n].numberOfContours < 1 or n in ("registered", "placeofinterestsign"): continue
+        ms, ctrl = src.masters(n); ends = [0, *(e + 1 for e in ctrl.endPts)]; out = [m.copy() for m in ms]; size = {"quoteleft": COMMAS, "quoteright": COMMAS}.get(n); hit = False
+        for a, b in zip(ends, ends[1:]):
+            q = ms[0][a:b]; w, h = np.ptp(q, 0); nxt = np.roll(q, -1, 0); solid = (q[:, 0] * nxt[:, 1] - nxt[:, 0] * q[:, 1]).sum() < 0
+            if not size and not (solid and abs(w - h) < 15 and 200 < w < 290 and not all(f & 1 for f in ctrl.flags[a:b])): continue
+            hit = True; low = abs(ms[0][a:b, 1].min() + 13) < 6
+            for m in out:
+                q = m[a:b]; lo, hi = q.min(0), q.max(0); q = (lo + hi) / 2 + (q - (lo + hi) / 2) * (size or DOTS)
+                q[:, 1] += lo[1] - q[:, 1].min() if low and not size else hi[1] - q[:, 1].max() if "down" in n else 0; m[a:b] = q
+        if hit: new[n] = out
+        if hit and n in ("period", "quoteleft", "quoteright"):
+            wider[n] = [float(np.ptp(m[:-4, 0]) - np.ptp(o[:-4, 0])) for m, o in zip(out, ms)]
+            for m, d in zip(out, wider[n]): m[:-4, 0] += d / 2; m[-3, 0] += d
+    while True:
+        more = {}
+        for n in order:
+            if n in wider or not glyf[n].isComposite() or not {c.glyphName for c in glyf[n].components} & set(wider): continue
+            parts = [c.glyphName for c in glyf[n].components]; out = [m.copy() for m in src.masters(n)[0]]; whole = all(c in wider for c in parts); more[n] = []
+            for i, m in enumerate(out):
+                if whole:                                # signs set side by side move along; signs above one another share the room
+                    seen, room = [], 0
+                    for j in sorted(range(len(parts)), key=lambda j: m[j, 0]):
+                        x = src.masters(n)[0][i][j, 0]
+                        if seen and x - seen[0] > 120: room += seen[1]; seen = []
+                        seen = [seen[0], max(seen[1], wider[parts[j]][i])] if seen else [x, wider[parts[j]][i]]; m[j, 0] += room
+                    m[-3, 0] += room + seen[1]; more[n].append(room + seen[1])
+                else:                                    # part of a letter: stays where it was
+                    for j, c in enumerate(parts): m[j, 0] -= wider[c][i] / 2 if c in wider else 0
+                    more[n].append(0)
+            new[n] = out
+        if not more: break
+        wider.update(more)
+    for n in sorted(new, key=order.index):
+        ms, g = new[n], glyf[n]
+        if g.isComposite():
+            for c, (x, y) in zip(g.components, np.round(ms[0])): c.x, c.y = int(x), int(y)
+        else: g.coordinates = GlyphCoordinates([tuple(map(round, p)) for p in ms[0][:-4]])
+    for n in sorted(new, key=lambda n: glyf[n].isComposite()):
+        glyf[n].recalcBounds(glyf); inter.write_deltas(font, n, new[n], [], new[n][0][-3, 0], glyf[n].xMin)
+    for n in order:                                      # letters built with a dot now start where that dot does
+        if glyf[n].isComposite() and n not in new: glyf[n].recalcBounds(glyf); font["hmtx"][n] = (font["hmtx"][n][0], glyf[n].xMin)
+
 # ---- Alternates -------------------------------------------------------------------------------------------------------
 def alternates(font):
     """Trade each pair of forms everywhere but in the character set and the features: outlines, widths, kerning and accents."""
@@ -179,7 +270,7 @@ def build(path):
     parts = {n: [c.glyphName for c in glyf[n].components] for n in order if glyf[n].isComposite() and n not in drawn}
     new = {n: [d[1] for d in ds] for n, ds in drawn.items()}; advance = lambda n, i: new[n][i] if n in new else old[n][i]
     font.setGlyphOrder(order); middle = lambda n: (getattr(glyf[n], "xMin", 0) + getattr(glyf[n], "xMax", 0)) / 2; before = {n: middle(n) for n in drawn}
-    for n, ds in drawn.items(): inter.write_outline(font, n, ds)
+    for n, ds in drawn.items(): inter.write_outline(font, n, rounder(n, ds))
     below = ("327", "328", "ogonek", "323", "326", "part")
     while parts:
         for n in [n for n in parts if not any(c in parts for c in parts[n])]:
@@ -203,7 +294,7 @@ def build(path):
             for g, rec in zip(st.BaseCoverage.glyphs, st.BaseArray.BaseRecord) if st.__class__.__name__ == "MarkBasePos" else []:
                 for an in rec.BaseAnchor:
                     if an and g in before: an.XCoordinate += round(middle(g) - before[g])
-    model_names(font); crossbars(font); spacing(font); finish(font, FAMILY); return font
+    model_names(font); crossbars(font); spacing(font); dots(font); finish(font, FAMILY); return font
 
 def spacing(font):
     src = inter.Source(font); glyf = font["glyf"]; cm = font.getBestCmap()
@@ -265,6 +356,7 @@ def crossbars(font):
         return
 
 def names(font, family, note, version):
+    """Name an upright font. italic.py renames its own."""
     nm = font["name"]; ps = family.replace(" ", ""); c = nm.getDebugName(0).split(". ")[0]
     for i, v in {0: f"{c}. {note}", 1: family, 2: "Regular", 3: f"{ps}-Regular-{version}", 4: family, 5: f"Version {version}; based on Inter 4.1", 6: ps + "-Regular", 16: family, 17: "Regular", 25: ps}.items():
         nm.removeNames(nameID=i); nm.setName(v, i, 3, 1, 0x409)

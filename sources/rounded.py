@@ -320,6 +320,8 @@ def build(path):
         g.flags = bytearray(map(int, flat)); g.endPtsOfContours = [int(v) - 1 for v in np.cumsum([len(contour[0]) for contour in drawn])]; g.numberOfContours = len(drawn)
         g.flags[0] |= 0x40; g.coordinates = GlyphCoordinates([tuple(map(round, p)) for p in full[0][:-4]]); g.recalcBounds(glyf)
         font["hmtx"][name] = (font["hmtx"][name][0], g.xMin); write(font, name, full)
+    for n in font.getGlyphOrder():                       # accented letters start where their rounded parts do
+        if glyf[n].isComposite(): glyf[n].recalcBounds(glyf); font["hmtx"][n] = (font["hmtx"][n][0], glyf[n].xMin)
     for n, vs in font["gvar"].variations.items():       # leave out what can be worked out from neighbouring points
         pts, ctrl = glyf._getCoordinatesAndControls(n, font["hmtx"].metrics)
         for v in vs: v.optimize(list(pts), list(ctrl.endPts), tolerance=.5)
