@@ -1,0 +1,27 @@
+# Ollama
+
+The typefaces of [Ollama](https://ollama.com).
+
+![The alphabet in Ollama and in Ollama Rounded](specimen.png)
+
+## Install
+
+[Download the fonts](https://github.com/ollama/ollama-font/archive/refs/heads/main.zip) and install the files in `fonts/static`.
+
+For a website, copy `fonts/web` and load `ollama.css`:
+
+```css
+font-family: "Ollama", sans-serif;
+font-family: "Ollama Rounded", sans-serif;
+```
+
+## Build
+
+```sh
+cd sources
+uv run --with-requirements requirements.txt build.py
+```
+
+## License
+
+[SIL Open Font License 1.1](OFL.txt). Based on [Inter](https://github.com/rsms/inter) by Rasmus Andersson.

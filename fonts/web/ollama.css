@@ -1,0 +1,14 @@
+/* Ollama and Ollama Rounded, based on Inter. SIL Open Font License 1.1. */
+@font-face {
+  font-family: "Ollama";
+  src: url("Ollama.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Ollama Rounded";
+  src: url("OllamaRounded.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
