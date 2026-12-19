@@ -21,7 +21,7 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
 import inter
 from inter import M, P, FLAT, contour
-FAMILY, VERSION = "Ollama", "1.200"
+FAMILY, VERSION = "Ollama", "1.300"
 
 # ---- The design, in numbers: (text, headlines) --------------------------------------------------------------------
 ASC = 1550                                               # Inter: 1490, level with the capitals
@@ -38,6 +38,7 @@ TABLES = (1262, 1226)                                    # the width of a figure
 DEFAULTS = ("cv03", "cv04", "ss03")                      # Inter's alternates that trade places with the regular forms
 LEVEL = .6                                               # how far the bowl of a moves from Inter's slope toward level
 ROUNDER = .62                                            # how far a bowl moves from Inter's curve toward an ellipse
+PIECES = 4                                               # how many curves draw a quarter of a bowl; with two, the bend comes and goes, and O looks flat on the diagonals
 BOWLS = {*"oceOQCGDbdpqgnmhuRPBSsa", "oslash", "Oslash", "ohorn", "Ohorn", "uhorn", "oe", "OE", "ae", "eth", "thorn", "Thorn", "Eth", "dcroat", "Dcroat", "hbar", "eng", *FLAT}
 BOWLS_FIGURES = {"zero", "two", "three", "five", "six", "eight", "nine"}        # half as far, or a narrow 0 comes to a point
 DOTS, COMMAS = 1.09, 1.05                                # their size, next to Inter's
@@ -168,10 +169,19 @@ def quarters(masters, much):
             if j not in arcs: i += 1; continue
             A, B, axis = n[j][0], n[(j + arcs[j]) % N][0], flat[j]; span = B - A; pts = [n[(j + k) % N][0] for k in range(arcs[j] + 1)]; t = np.linspace(0, 1, 24)[:, None]
             run = np.vstack([(1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c_ for a, b, c_ in zip(pts[::2], pts[1::2], pts[2::2])]); go, stay = np.abs((run - A) / span).T[::-1 if axis else 1]
-            square = (8 * go[np.argmin(np.abs(go - (1 - stay)))] - 4) / 3; k = .75 * (square + (.5523 - square) * much)      # .5523 is an ellipse
-            along = np.array([1 - axis, axis]) * span; across = span - along; c += [(A + along * k, False), (B - across * k, False)]; i += arcs[j]
+            square = (8 * go[np.argmin(np.abs(go - (1 - stay)))] - 4) / 3; k = square + (.5523 - square) * much      # .5523 is an ellipse
+            along = np.array([1 - axis, axis]) * span; across = span - along; c += [(q, False) for q in pieces(A, A + along * k, B - across * k, B)]; i += arcs[j]
         out.append(contour(*zip(*c)))
     return out
+
+def pieces(a, b, c, d):
+    """The control points of a run of quadratics that follow a cubic closely. The points between them are implied, so the run stays smooth."""
+    out = []
+    for i in range(PIECES):
+        t, h = i / PIECES, 1 / PIECES; at = lambda t: (1 - t) ** 3 * a + 3 * t * (1 - t) ** 2 * b + 3 * t * t * (1 - t) * c + t ** 3 * d
+        way = lambda t: 3 * ((1 - t) ** 2 * (b - a) + 2 * t * (1 - t) * (c - b) + t * t * (d - c))
+        out.append((3 * (at(t) + way(t) * h / 3) - at(t) + 3 * (at(t + h) - way(t + h) * h / 3) - at(t + h)) / 4)
+    out[0], out[-1] = a + inter.unit(b - a) * ((out[0] - a) @ inter.unit(b - a)), d + inter.unit(c - d) * ((out[-1] - d) @ inter.unit(c - d)); return out      # level and upright at the ends
 
 def dots(font):
     """Enlarge the round dots, commas and quotes, and give them the room they take."""

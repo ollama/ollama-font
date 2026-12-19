@@ -112,7 +112,7 @@ def redrawn(parts, name):
         if worst < CLOSE: break
     MISS.append((worst, name)); return out
 
-MISS, PIECES, CLOSE = [], (2, 3, 4, 6, 8, 10), 1.5
+MISS, PIECES, CLOSE = [], (2, 3, 4, 6, 8, 10), .5
 def side(runs, cuts, left, right, name):
     """One side of a stroke at every master, from the middle of one round end to the middle of the next.
     left and right: for each master, where that middle is, which way the outline runs there, and the control points between it and the side."""
