@@ -9,7 +9,8 @@ It relates to Ollama as SF Mono does to SF:
   4. i, j, l, r, I and 1 get flat serifs, which fill the cell and tell them apart.
   5. Code signs are drawn for code: hyphen, equals, plus, less, greater and asterisk share one height, dots are larger, and brackets
      centre on the capitals. Zero has a slash.
-  6. Quotes and commas are Inter's slanted ones, which stay lighter than round ones among code. ss03 makes them round, as in Ollama.
+  6. Boxes, blocks and braille, which terminals draw with, are made in grid.py.
+  7. Quotes and commas are Inter's slanted ones, which stay lighter than round ones among code. ss03 makes them round, as in Ollama.
 """
 import contextlib, unicodedata
 import numpy as np
@@ -18,9 +19,9 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 from fontTools.varLib.iup import iup_delta
 from fontTools.varLib.models import VariationModel, supportScalar
-import inter, italic, ollama
+import grid, inter, italic, ollama
 W3 = [0, -1, 1]                                          # Regular, Thin, Black
-FAMILY, VERSION = "Ollama Mono", "1.000"
+FAMILY, VERSION = "Ollama Mono", "1.100"
 
 @contextlib.contextmanager
 def one_axis():
@@ -183,10 +184,37 @@ def signs(pen):
     return {n: p for n, p in out.items() if p is not None}
 
 ARROWS = ("arrowleft", "arrowright", "arrowup", "arrowdown", "arrowboth", "arrowupdn", "uni2196", "uni2197", "uni2198", "uni2199", "carriagereturn")
-EVEN = {**dict.fromkeys(ARROWS, .79), "arrowboth": .62, "arrowupdn": .70, "copyright": .78, "registered": .92, "placeofinterestsign": .74, "uni2325": .80, "uni21E7": .80, "uni2303": .80, "filledbox": .74, "uni25A1": .74, "circlewhite": .74, "circleblack": .74, "dngb_check": .80, "dngb_ballotx": .80, "infinity": .68}
+EVEN = {**dict.fromkeys(ARROWS, .79), "arrowboth": .62, "arrowupdn": .70, "copyright": .78, "registered": .92, "placeofinterestsign": .74, "uni2325": .80, "uni21E7": .80, "uni2303": .80, "filledbox": .74, "uni25A1": .74, "circlewhite": .74, "circleblack": .74, "dngb_check": .80, "dngb_ballotx": .80, "infinity": .68,
+        **dict.fromkeys(("diamondblack", "diamondwhite", "triagup", "triagdn", "triagrt", "uni25C0", "uni21B3", "uni21A9", "uni21AA", "uni21E4", "uni21E5", "uni23CE", "uni232B", "uni2326", "uni238B"), .80), "triagrt": .62, "uni25C0": .62}
 LEVEL = {"arrowleft", "arrowright", "arrowboth", "infinity"}
-UNICODES = [*range(0x20, 0x7F), *range(0xA0, 0x180), 0x192, *range(0x218, 0x21C), 0x237, 0x2C6, 0x2C7, *range(0x2D8, 0x2DE), *range(0x300, 0x305), *range(0x306, 0x30D), 0x326, 0x327, 0x328, 0x1E9E, 0x1EF2, 0x1EF3, 0x2010, 0x2011, 0x2013, 0x2014,
-    *range(0x2018, 0x201F), 0x2020, 0x2021, 0x2022, 0x2026, 0x2030, 0x2039, 0x203A, 0x2044, 0x20AC, 0x2122, *range(0x2190, 0x219A), 0x21B5, 0x2212, 0x2215, 0x2219, 0x221E, 0x2248, 0x2260, 0x2264, 0x2265, 0x2318, 0x2325, 0x21E7, 0x2303, 0x25A0, 0x25A1, 0x25CB, 0x25CF, 0x2713, 0x2717]
+OWN = {0x1A0: "Ohorn", 0x1A1: "ohorn", 0x1AF: "Uhorn", 0x1B0: "uhorn"}      # Ollama has these only inside other letters
+def characters(cover):
+    """Every Latin letter and accent in Ollama, its punctuation and currency, and the signs that code and terminals use."""
+    signs = [*range(0x20, 0x7F), *range(0xA0, 0xC0), 0xD7, 0xF7, *range(0x2C2, 0x2E0), 0x2116, 0x2122, *range(0x2190, 0x219A), 0x21A9, 0x21AA, 0x21B3, 0x21B5, 0x21E4, 0x21E5, 0x21E7, 0x2212, 0x221A, 0x221E, 0x2248, 0x2260, 0x2264, 0x2265,
+             0x2303, 0x2318, 0x2325, 0x2326, 0x232B, 0x238B, 0x23CE, 0x25A0, 0x25A1, 0x25B2, 0x25B6, 0x25BC, 0x25C0, 0x25C6, 0x25C7, 0x25CB, 0x25CF, 0x2713, 0x2717]
+    return [u for u in cover if u in signs or unicodedata.category(chr(u))[0] in "LM" and u < 0x2000 or 0x2010 <= u <= 0x2044 and unicodedata.category(chr(u))[0] in "PS" or 0x2070 <= u <= 0x20CF]
+
+def made_by_features(font):
+    """Glyphs that text can turn into without having a code of their own, such as a letter and two accents typed apart."""
+    out = set()
+    for lk in font["GSUB"].table.LookupList.Lookup:
+        for st in lk.SubTable:
+            st = getattr(st, "ExtSubTable", st)
+            if hasattr(st, "ligatures"): out |= {l.LigGlyph for ls in st.ligatures.values() for l in ls}
+            for v in getattr(st, "mapping", {}).values(): out |= set(v) if isinstance(v, (list, tuple)) else {v}
+            for v in getattr(st, "alternates", {}).values(): out |= set(v)
+    return out
+
+def add_grid(font, pen):
+    """Add the characters of grid.py, each once for all weights."""
+    from fontTools.ttLib.tables._g_l_y_f import Glyph
+    low, high = font["hhea"].descent, font["hhea"].ascent; order = font.getGlyphOrder()
+    for u, shapes in grid.signs(CELL, pen.cap, MID, low, high).items():
+        n = f"uni{u:04X}"; order.append(n); font["glyf"].glyphs[n] = Glyph(); font["hmtx"][n] = (CELL, 0); font["gvar"].variations[n] = []
+        if shapes: inter.write_outline(font, n, [([inter.contour([p for p, _ in s], [f for _, f in s]) for s in shapes], CELL)] * 3)
+        for t in font["cmap"].tables:
+            if t.isUnicode(): t.cmap[u] = n
+    font.setGlyphOrder(order); font["maxp"].numGlyphs = len(order)
 
 def text_size(path): return instantiateVariableFont(TTFont(path, recalcTimestamp=False), {"opsz": 14})
 def slanted_quotes(font):
@@ -198,11 +226,16 @@ def slanted_quotes(font):
 
 @one_axis()
 def build(path):
-    font = text_size(path); slanted_quotes(font); cm = font.getBestCmap(); absent = [hex(u) for u in UNICODES if u not in cm]
+    font = text_size(path); slanted_quotes(font); 
+    for t in font["cmap"].tables:
+        if t.isUnicode(): t.cmap.update({u: n for u, n in OWN.items() if n in font["glyf"].glyphs})
+    for n in font.getGlyphOrder():
+        if font["gvar"].variations.get(n) is None: font["gvar"].variations[n] = []
     opt = subset.Options(); opt.layout_features = ["ccmp", "locl", "mark", "mkmk", "zero", "ss03"]; opt.name_IDs = ["*"]; opt.notdef_outline = True; opt.glyph_names = True; opt.drop_tables += ["DSIG"]
-    s = subset.Subsetter(opt); s.populate(unicodes=UNICODES); s.subset(font); glyf, order = font["glyf"], font.getGlyphOrder(); src = Source(font)
+    s = subset.Subsetter(opt); s.populate(unicodes=characters(font.getBestCmap())); s.subset(font); glyf, order = font["glyf"], font.getGlyphOrder(); src = Source(font)
     for n in order: font["gvar"].variations.get(n); glyf[n]
     pens = [Pen(src, w) for w in W3]; classes = font["GDEF"].table.GlyphClassDef.classDefs; cover = font.getBestCmap(); ALSO = {".notdef", "zero.slash"} | {b for st in inter.singles(font, "ss03") for b in st.values()}
+    ALSO |= {n for n in made_by_features(font) if classes.get(n) != 3}
     marks = {n for n in order if classes.get(n) == 3 or n not in cover.values() and n not in ALSO}      # accents, and the parts that letters are built from
     made, shape, parts = {}, {}, {}; signed = [signs(p) for p in pens]
     letters = {n: unicodedata.normalize("NFD", chr(u))[0] for u, n in cover.items()}; names = {chr(u): n for u, n in cover.items()}
@@ -247,8 +280,12 @@ def build(path):
             moves[n] = moves[base]
             for c, (x, y) in zip(glyf[n].components, np.round(full[0])): c.x, c.y = int(x), int(y)
             glyf[n].recalcBounds(glyf); inter.write_deltas(font, n, full, [], CELL, glyf[n].xMin)
-    for n in marks: font["hmtx"][n] = (0, font["hmtx"][n][1])
-    anchors(font, moves); default_zero(font); title(font); finish(font); return font
+    for n in marks:                                      # accents take no room, at any weight
+        ms = [m.copy() for m in src.masters(n)[0]]
+        for m in ms: m[-4:-2] = 0
+        if glyf[n].numberOfContours: inter.write_deltas(font, n, ms, [], 0, glyf[n].xMin)
+        font["hmtx"][n] = (0, getattr(glyf[n], "xMin", 0))
+    anchors(font, moves); default_zero(font); add_grid(font, pens[0]); title(font); finish(font); return font
 
 def span(p, shape, y):
     """The first stroke a level line at y runs through."""
@@ -292,10 +329,12 @@ def finish(font):
 def lean(font, path):
     """The italic: every letter at the angle of Ollama Italic, with its curves corrected for the slant in the same way."""
     upright = text_size(path); K, glyf, src, order = italic.K, font["glyf"], Source(font), font.getGlyphOrder(); pens = [Pen(Source(upright), w) for w in W3]
-    shift = [-K * p.xh / 2 for p in pens]; thick = [(p.s, p.bar) for p in pens]; cover = font.getBestCmap(); still = {n for u, n in cover.items() if u in italic.SYMBOLS and not glyf[n].isComposite()}
+    shift = [-K * p.xh / 2 for p in pens]; thick = [(p.s, p.bar) for p in pens]; cover = font.getBestCmap(); drawn = {n for u, n in cover.items() if 0x2500 <= u < 0x25A0 or 0x2800 <= u < 0x2900}      # these have to meet their neighbours, so they do not move at all
+    still = {n for u, n in cover.items() if u in italic.SYMBOLS and not glyf[n].isComposite()}
     all_ = {n: [m.copy() for m in src.masters(n)[0]] for n in order}; middle = {n: (getattr(glyf[n], "yMin", 0) + getattr(glyf[n], "yMax", 0)) / 2 for n in order}
     for n, ms in all_.items():
         g = glyf[n]
+        if n in drawn: continue
         if g.isComposite():
             for m in ms: m[:-4, 0] += K * m[:-4, 1]
             for c, (x, y) in zip(g.components, np.round(ms[0])): c.x, c.y = int(x), int(y)
