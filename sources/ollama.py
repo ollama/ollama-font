@@ -12,6 +12,8 @@ Weights, capital height, x-height and level or upright stroke ends are Inter's, 
      (cv03, cv04, ss03) turn them off here. The 1 in tables has no foot, and figures in tables sit closer together.
   6. Rounder curves. Inter's bowls are slightly square. Here they move about 60% of the way to an ellipse, figures half as far.
   7. Dots are 9% larger, and round commas and quotes 5%.
+  8. Text sits a little closer: letters lose 5 font units on each side below headline size, which reads like the other friendly
+     grotesks and holds long paragraphs together better. Headlines are unchanged.
 """
 import numpy as np
 from fontTools import subset
@@ -19,14 +21,14 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
 import inter
 from inter import M, P, FLAT, contour
-FAMILY, VERSION = "Ollama", "1.100"
+FAMILY, VERSION = "Ollama", "1.200"
 
 # ---- The design, in numbers: (text, headlines) --------------------------------------------------------------------
 ASC = 1550                                               # Inter: 1490, level with the capitals
 WIDE = {**dict.fromkeys("oceOQ", (1.020, 1.052)), **dict.fromkeys("bdpqgCGD", (1.015, 1.045)), **dict.fromkeys("nhumas", (1.012, 1.042)),
         **dict.fromkeys("vwxyzkVWXYZK", (1.008, 1.030)), **dict.fromkeys("HNUMEFLT", (1.015, 1.032)), "t": (1.10, 1.13), "r": (1.10, 1.13), "f": (1.05, 1.07), "i": (1, 1), "l": (1, 1), "j": (1, 1), "I": (1, 1)}
 LOWER, UPPER, FIGURES = (1.012, 1.035), (1.015, 1.035), (1.0, 1.020)     # letters not listed
-LETTERS = (0, 20)                                        # added to each letter's width, half on each side
+LETTERS = (-10, 20)                                      # added to each letter's width, half on each side; text is a little tighter than Inter
 DIAGONALS, LESS = set("vwxyzkAVWXYKj&"), .3              # letters that sit close already take this much of it
 WORDS = (-34, -20)                                       # added to the word space, on top of that
 BLACK = .55                                              # how much of that is left at Black, whose spaces are already narrow
