@@ -5,6 +5,7 @@ as the top of an o does. Outer corners are rounded by half a stroke; inner corne
 Widths, spacing and kerning are Ollama's, so one font can replace the other without moving anything.
 """
 import math
+from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
@@ -56,10 +57,13 @@ def explicit(pts, flags):
         else: segs.append((P[i], P[(i + 1) % m], P[(i + 2) % m])); i += 2
     return segs
 
+STEPS = np.linspace(0, 1, 25)[:-1, None]
 def sample(segs, n=24):
-    t = np.linspace(0, 1, n + 1)[:-1, None]
+    t = STEPS if n == 24 else np.linspace(0, 1, n + 1)[:-1, None]
     return np.vstack([a * (1 - t) + b * t if c is None else (1 - t) ** 2 * a + 2 * t * (1 - t) * c + t * t * b for a, c, b in segs])
-def length(s): p = np.vstack([sample([s]), s[2]]); return float(np.hypot(*np.diff(p, axis=0).T).sum())
+def length(s):
+    a, c, b = s; t = STEPS; p = a * (1 - t) + b * t if c is None else (1 - t) ** 2 * a + 2 * t * (1 - t) * c + t * t * b
+    p = np.concatenate([p, b[None]]); d = p[1:] - p[:-1]; return float(np.hypot(d[:, 0], d[:, 1]).sum())
 def backwards(segs): return [(b, c, a) for a, c, b in reversed(segs)]
 def split(s, t):
     a, c, b = s
@@ -347,25 +351,30 @@ def traced(shapes, first, name):
     return out
 
 # ---- Assembly -------------------------------------------------------------------------------------------------------
+def draw(job):
+    """One letter with round ends, at every master; None if it has nothing to round."""
+    name, ms, flags, ends, stems = job
+    shapes = [[explicit(list(m[a:b]), flags[a:b]) for a, b in zip(ends, ends[1:])] for m in ms]; unfold(shapes)
+    if name in MERGE: shapes = merged(shapes, name)
+    if name in TAILS: shapes = tailed(shapes, name)
+    found = plan(shapes[0], stems[0])
+    if not any(f[0] for f in found): return None
+    drawn = [rounded([sh[c] for sh in shapes], f, stems, name) for c, f in enumerate(found)]       # by contour, then master
+    full = [np.vstack([*(q for contour in drawn for q, _ in contour[i]), m[-4:]]) for i, m in enumerate(ms)]; flat = [on for contour in drawn for _, on in contour[0]]
+    assert all([on for contour in drawn for _, on in contour[i]] == flat for i in range(len(ms))), name
+    return name, full, flat, [len(contour[0]) for contour in drawn]
+
 def build(path):
     """Ollama, with round ends. Widths, spacing and kerning are not touched."""
     font = TTFont(path, recalcTimestamp=False); glyf = font["glyf"]; src = inter.Source(font)
     for n in font.getGlyphOrder(): font["gvar"].variations.get(n)
     stems = [float(np.ptp(m[:-4, 0])) for m in between(src.masters("l")[0])]
-    for name in font.getGlyphOrder():
-        g = glyf[name]
-        if g.numberOfContours <= 0 or name == ".notdef": continue
-        ms = between(src.masters(name)[0])
-        flags, ends = [f & 1 for f in g.flags], [0, *(e + 1 for e in g.endPtsOfContours)]
-        shapes = [[explicit(list(m[a:b]), flags[a:b]) for a, b in zip(ends, ends[1:])] for m in ms]; unfold(shapes)
-        if name in MERGE: shapes = merged(shapes, name)
-        if name in TAILS: shapes = tailed(shapes, name)
-        found = plan(shapes[0], stems[0])
-        if not any(f[0] for f in found): continue
-        drawn = [rounded([sh[c] for sh in shapes], f, stems, name) for c, f in enumerate(found)]       # by contour, then master
-        full = [np.vstack([*(q for contour in drawn for q, _ in contour[i]), m[-4:]]) for i, m in enumerate(ms)]; flat = [on for contour in drawn for _, on in contour[0]]
-        assert all([on for contour in drawn for _, on in contour[i]] == flat for i in range(len(ms))), name
-        g.flags = bytearray(map(int, flat)); g.endPtsOfContours = [int(v) - 1 for v in np.cumsum([len(contour[0]) for contour in drawn])]; g.numberOfContours = len(drawn)
+    jobs = [(name, between(src.masters(name)[0]), [f & 1 for f in glyf[name].flags], [0, *(e + 1 for e in glyf[name].endPtsOfContours)], stems)
+            for name in font.getGlyphOrder() if glyf[name].numberOfContours > 0 and name != ".notdef"]
+    with ProcessPoolExecutor() as pool:                  # each letter is drawn on its own, so all of them at once
+        done = list(pool.map(draw, jobs, chunksize=8))
+    for name, full, flat, drawn in filter(None, done):
+        g = glyf[name]; g.flags = bytearray(map(int, flat)); g.endPtsOfContours = [int(v) - 1 for v in np.cumsum(drawn)]; g.numberOfContours = len(drawn)
         g.flags[0] |= 0x40; g.coordinates = GlyphCoordinates([tuple(map(round, p)) for p in full[0][:-4]]); g.recalcBounds(glyf)
         font["hmtx"][name] = (font["hmtx"][name][0], g.xMin); write(font, name, full)
     for n in font.getGlyphOrder():                       # accented letters start where their rounded parts do

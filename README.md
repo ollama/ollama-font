@@ -2,13 +2,13 @@
 
 The typefaces of [Ollama](https://ollama.com).
 
-![The alphabet in Ollama and in Ollama Rounded](specimen.png)
+![The alphabet in Ollama, Ollama Rounded and Ollama Mono](specimen.png)
 
 ## Install
 
 [Download the fonts](https://github.com/ollama/ollama-font/archive/refs/heads/main.zip) and install the files in `fonts/static`.
 
-For a website, copy `fonts/web` and load `ollama.css`:
+For a website, copy `fonts/web` and load `ollama.css`. Each page downloads only the scripts its text uses:
 
 ```css
 font-family: "Ollama", sans-serif;

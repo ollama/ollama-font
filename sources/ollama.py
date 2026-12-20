@@ -30,7 +30,7 @@ from inter import M, P, FLAT, contour
 from fontTools.ttLib.tables import otTables
 from fontTools.ttLib.tables.otBase import ValueRecord
 from fontTools.varLib.instancer import instantiateVariableFont
-FAMILY, VERSION = "Ollama", "1.400"
+FAMILY, VERSION = "Ollama", "1.500"
 
 # ---- The design, in numbers: (text, headlines) --------------------------------------------------------------------
 ASC = 1550                                               # Inter: 1490, level with the capitals
@@ -262,8 +262,7 @@ def pieces(a, b, c, d):
     out[0], out[-1] = a + inter.unit(b - a) * ((out[0] - a) @ inter.unit(b - a)), d + inter.unit(c - d) * ((out[-1] - d) @ inter.unit(c - d)); return out      # level and upright at the ends
 
 def dots(font):
-    """Enlarge the round dots, commas and quotes, and give them the room they take."""
-    if DOTS == COMMAS == 1: return
+    """Keep every round dot a circle at every weight; Inter's grow wider than they are tall as they get heavier. Enlarge them and the commas and quotes if asked, and give them the room they take."""
     src = inter.Source(font); glyf = font["glyf"]; order = font.getGlyphOrder(); new, wider = {}, {}
     for n in order:
         if glyf[n].isComposite() or glyf[n].numberOfContours < 1 or n in ("registered", "placeofinterestsign"): continue
@@ -273,8 +272,9 @@ def dots(font):
             if not size and not (solid and abs(w - h) < 15 and 200 < w < 290 and not all(f & 1 for f in ctrl.flags[a:b])): continue
             hit = True; low = abs(ms[0][a:b, 1].min() + 13) < 6
             for m in out:
-                q = m[a:b]; lo, hi = q.min(0), q.max(0); q = (lo + hi) / 2 + (q - (lo + hi) / 2) * (size or DOTS)
-                q[:, 1] += lo[1] - q[:, 1].min() if low and not size else hi[1] - q[:, 1].max() if "down" in n else 0; m[a:b] = q
+                q = m[a:b]; lo, hi = q.min(0), q.max(0); span = hi - lo; round_ = np.sqrt(span.prod()) / span if not size else 1      # the same ink, as a circle
+                q = (lo + hi) / 2 + (q - (lo + hi) / 2) * round_ * (size or DOTS)
+                q[:, 1] += 0 if size else hi[1] - q[:, 1].max() if "down" in n else lo[1] - q[:, 1].min(); m[a:b] = q      # a dot keeps its distance from the letter it belongs to
         if hit: new[n] = out
         if hit and n in ("period", "quoteleft", "quoteright"):
             wider[n] = [float(np.ptp(m[:-4, 0]) - np.ptp(o[:-4, 0])) for m, o in zip(out, ms)]
@@ -522,7 +522,7 @@ def crossbars(font):
         return
 
 # Pairs that would touch, most of them Greek and Cyrillic, and how much further apart they are here.
-OPEN = {"rł": 45, "r“": 45, "r‘": 45, "ЇЇ": 265, "Її": 115, "ЇУ": 50, "УЇ": 70, "Уї": 70, "ХЇ": 50, "Хї": 60, "КЇ": 40, "ЖЇ": 40, "Жї": 40, "дј": 95, "Дј": 70, "Τζ": 60, "Γζ": 60, "Τξ": 40, "Γξ": 40, "ζϊ": 130, "Ζϊ": 90, "Εϊ": 90, "Σϊ": 90, "Ξϊ": 90, "ξϊ": 70}
+OPEN = {"rł": 45, "ły": 50, "łv": 50, "łw": 55, "r“": 45, "r‘": 45, "ЇЇ": 265, "Її": 115, "ЇУ": 50, "УЇ": 70, "Уї": 70, "ХЇ": 50, "Хї": 60, "КЇ": 40, "ЖЇ": 40, "Жї": 40, "дј": 95, "Дј": 70, "Τζ": 60, "Γζ": 60, "Τξ": 40, "Γξ": 40, "ζϊ": 130, "Ζϊ": 90, "Εϊ": 90, "Σϊ": 90, "Ξϊ": 90, "ξϊ": 70}
 def open_pairs(font):
     """Give single pairs more room than the group of letters they are kerned with."""
     gp = font["GPOS"].table; cm = font.getBestCmap(); first = font.getReverseGlyphMap(); new = {}

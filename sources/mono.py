@@ -23,7 +23,7 @@ from fontTools.varLib.iup import iup_delta
 from fontTools.varLib.models import VariationModel, supportScalar
 import grid, inter, italic, ollama
 W3 = [0, -1, 1]                                          # Regular, Thin, Black
-FAMILY, VERSION = "Ollama Mono", "1.400"
+FAMILY, VERSION = "Ollama Mono", "1.500"
 
 @contextlib.contextmanager
 def one_axis():
