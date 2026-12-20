@@ -16,9 +16,12 @@ Weights, capital height, x-height and level or upright stroke ends are Inter's, 
   8. Greek and Cyrillic, drawn like the Latin: the same curves, widths and endings.
   9. Sturdier text. At text sizes strokes are about 4% heavier than Inter's and words a little closer. Medium is stronger too, and the weights
      above it step up evenly.
- 10. Open letters. In headlines c, e and s stay nearly as open as in text, and the other letters with level ends lean to match.
+ 10. Open letters. In headlines c, e and s stay nearly as open as in text, at the width of
+     headline letters, and the other letters with level ends lean to match.
  11. t, f and r have less space on their right, and in headlines sit closer to their neighbors. Black has wider word spaces.
  12. ﬁ, ﬂ, ﬀ, ﬃ and ﬄ as single characters.
+ 13. Even widths. t is wider than Inter's, and c, v, w, x, y, k and z a little narrower, so each sits with the letters
+     around it.
 """
 import copy, io, math, unicodedata
 import numpy as np
@@ -30,12 +33,14 @@ from inter import M, P, FLAT, contour
 from fontTools.ttLib.tables import otTables
 from fontTools.ttLib.tables.otBase import ValueRecord
 from fontTools.varLib.instancer import instantiateVariableFont
-FAMILY, VERSION = "Ollama", "1.500"
+FAMILY, VERSION = "Ollama", "1.600"
 
 # ---- The design, in numbers: (text, headlines) --------------------------------------------------------------------
 ASC = 1550                                               # Inter: 1490, level with the capitals
-WIDE = {**dict.fromkeys("oceOQ", (1.020, 1.052)), **dict.fromkeys("bdpqgCGD", (1.015, 1.045)), **dict.fromkeys("nhumas", (1.012, 1.042)),
-        **dict.fromkeys("vwxyzkVWXYZK", (1.008, 1.030)), **dict.fromkeys("HNUMEFLT", (1.015, 1.032)), "t": (1.10, 1.13), "r": (1.10, 1.13), "f": (1.05, 1.07), "i": (1, 1), "l": (1, 1), "j": (1, 1), "I": (1, 1)}
+WIDE = {**dict.fromkeys("oeOQ", (1.020, 1.052)), **dict.fromkeys("bdpqgCGD", (1.015, 1.045)), **dict.fromkeys("nhumas", (1.012, 1.042)),
+        **dict.fromkeys("VWXYZK", (1.008, 1.030)), **dict.fromkeys("HNUMEFLT", (1.015, 1.032)), "t": (1.21, 1.18), "r": (1.10, 1.13), "f": (1.05, 1.07), "i": (1, 1), "l": (1, 1), "j": (1, 1), "I": (1, 1),
+        # Inter's lowercase t is narrow and its diagonals wide; here they move to the width of the letters around them
+        "c": (.997, 1.025), "v": (.951, 1.002), "y": (.962, .976), "w": (.967, 1.004), "x": (.980, 1.011), "k": (.996, 1.024), "z": (.938, 1.023)}
 LOWER, UPPER, FIGURES = (1.012, 1.035), (1.015, 1.035), (1.0, 1.020)     # letters not listed
 LETTERS = (-10, 20)                                      # added to each letter's width, half on each side; text is a little tighter than Inter
 DIAGONALS, LESS = set("vwxyzkAVWXYKj&"), .3              # letters that sit close already take this much of it
@@ -188,13 +193,20 @@ def leaning(pts, on, degrees, found):
         if way == -1: put[c].reverse()
     return contour(*zip(*(q for k in range(n) for q in put.get(k, [(pts[k], on[k])]))))
 
-SIDES = {"r": ((15, 12), (20, 24)), "f": ((0, 0), (42, 51)), "t": ((0, 0), (0, 13))}      # space taken from before and after a letter, in small text and in headlines
+SIDES = {"r": ((15, 12), (20, 24)), "f": ((0, 0), (42, 51)), "t": ((6, 8), (16, 19))}      # space taken from before and after a letter, in small text and in headlines
 def closer_sides(base):
     """A letter with less space around it. Black gives up less, having less to give."""
     def draw(pen, name):
         shapes, adv = base(pen, name); k = 1 - .4 * max(0, pen.w); (a, b), (c, d) = SIDES[name.split(".")[0]]; left, right = ((x + (y - x) * pen.o) * k for x, y in ((a, b), (c, d)))
         return [contour([q - P(left, 0) for q in c[0]], c[1]) for c in shapes], adv - left - right
     return draw
+
+def headline_width(pen, n):
+    """The open shape from small text, as wide as the headline letter would be, or c, e and s stand out from the letters beside them. The weight is solved again, so strokes keep their thickness."""
+    o = pen.o * (1 - OPEN_SHAPES); kx = pen.width(n)
+    if o == pen.o: return pen.keep(n, pen.lower(n))
+    want = np.ptp(pen.read(n, kx)[:-4, 0]); have = np.ptp(pen.read(n, kx, o=o)[:-4, 0])
+    return pen.keep(n, pen.lower(n, kx=kx * want / have, o=o))
 
 def open_ends(font, pens):
     """The letters as they are drawn, with their ends opened."""
@@ -203,7 +215,7 @@ def open_ends(font, pens):
     plain = lambda pen, n: pen.keep(n, pen.lower(n) if n in pen.low else pen.upper(n)); have = set(font.getGlyphOrder())
     if not OPEN_SHAPES: return draw
     for n in SOFT:
-        if n in have: draw[n] = lambda pen, n: pen.keep(n, pen.lower(n, o=pen.o * (1 - OPEN_SHAPES)))
+        if n in have: draw[n] = headline_width
     for n in CUT_LOW + CUT_CAP:
         if n not in have: continue
         base = DRAW.get(n) or plain; found = [level_ends(n, *c) for c in base(pens[3], n)[0]]; small, large = (IN_SMALL[n], LEAN[0] * OPEN_SHAPES) if n in CUT_LOW else (LEAN[1], LEAN[1])
