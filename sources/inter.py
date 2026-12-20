@@ -147,7 +147,7 @@ def close(font):
 SYMBOLS = "$€£¥¢₩₹₺₽₦₱₫₿%‰&?!¿¡#§¶\u2044"   # drawn to the height of the capitals and figures
 DIGITS = {"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "uni01BB"}
 UNICODES = [*range(0x20, 0x7F), *range(0xA0, 0x180), 0x192, *range(0x1CD, 0x1DD), *range(0x1E6, 0x1F0), *range(0x1F8, 0x21C), 0x237,
-            *range(0x2B0, 0x2E0), *range(0x300, 0x338), *range(0x1E00, 0x1F00), *range(0x2000, 0x2070), *range(0x2070, 0x20D0),
+            *range(0x2B0, 0x2E0), *range(0x300, 0x338), *(u for u in range(0x370, 0x530) if not (0x483 <= u <= 0x489 or u in (0x376, 0x3FA, 0x52F))), *range(0x1E00, 0x2000), *range(0x2000, 0x2070), *range(0x2070, 0x20D0),
             *range(0x2100, 0x2190), *range(0x2190, 0x2300), *range(0x2300, 0x2400), *range(0x25A0, 0x2600), *range(0x2700, 0x27C0),
             0xFB01, 0xFB02, 0xFEFF, 0xFFFD]
 
@@ -166,9 +166,14 @@ def classify(font):
     alts = {a: b for st in singles(font, "cv") for a, b in st.items()}
     for u, g in font.getBestCmap().items():
         cat = unicodedata.category(chr(u))
-        side = low if cat == "Ll" and u not in (0x2113, 0x212F) else cap if cat == "Lu" and u < 0x1F00 or 0x30 <= u <= 0x39 or chr(u) in SYMBOLS else None
+        side = low if cat == "Ll" and u not in (0x2113, 0x212F) else cap if cat in ("Lu", "Lt") or 0x30 <= u <= 0x39 or chr(u) in SYMBOLS else None
         if side is None: continue
         side.add(g); n = alts.get(g); side.add(n) if n else None
+    for side in (low, cap):                              # the parts that Greek and Cyrillic letters are built from, such as the small capitals in н and м
+        more = [g for g in side if (u := unicodedata.name(next((chr(u) for u, n in font.getBestCmap().items() if n == g), " "), "")).startswith(("GREEK", "CYRILLIC"))]
+        while more:
+            g = more.pop()
+            if font["glyf"][g].isComposite(): c = font["glyf"][g].components[0].glyphName; side.add(c) if c not in low | cap else None; more.append(c)
     for g in font.getGlyphOrder():
         stem, _, suf = g.partition(".")
         if suf in ("tf", "ss01", "tf.ss01", "1.tf", "1") and stem in cap: cap.add(g)

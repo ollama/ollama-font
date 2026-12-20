@@ -10,18 +10,27 @@ Weights, capital height, x-height and level or upright stroke ends are Inter's, 
   4. The bowl of a meets the stem closer to level.
   5. Inter's alternates as the default: the open 6 and 9, and round commas and quotes. The features that turn them on in Inter
      (cv03, cv04, ss03) turn them off here. The 1 in tables has no foot, and figures in tables sit closer together.
-  6. Rounder curves. Inter's bowls are slightly square. Here they move about 60% of the way to an ellipse, figures half as far.
-  7. Dots are 9% larger, and round commas and quotes 5%.
-  8. Text sits a little closer: letters lose 5 font units on each side below headline size, which reads like the other friendly
+  6. Rounder curves. Inter's bowls are slightly square. Here they move about 60% of the way to an ellipse, figures and the insides half as far.
+  7. Text sits a little closer: letters lose 5 font units on each side below headline size, which reads like the other friendly
      grotesks and holds long paragraphs together better. Headlines are unchanged.
+  8. Greek and Cyrillic, drawn like the Latin: the same curves, widths and endings.
+  9. Sturdier text. At text sizes strokes are about 4% heavier than Inter's and words a little closer. Medium is stronger too, and the weights
+     above it step up evenly.
+ 10. Open letters. In headlines c, e and s stay nearly as open as in text, and the other letters with level ends lean to match.
+ 11. t, f and r have less space on their right, and in headlines sit closer to their neighbors. Black has wider word spaces.
+ 12. ﬁ, ﬂ, ﬀ, ﬃ and ﬄ as single characters.
 """
+import copy, io, math, unicodedata
 import numpy as np
 from fontTools import subset
 from fontTools.ttLib import TTFont
-from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
+from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent, GlyphCoordinates
 import inter
 from inter import M, P, FLAT, contour
-FAMILY, VERSION = "Ollama", "1.300"
+from fontTools.ttLib.tables import otTables
+from fontTools.ttLib.tables.otBase import ValueRecord
+from fontTools.varLib.instancer import instantiateVariableFont
+FAMILY, VERSION = "Ollama", "1.400"
 
 # ---- The design, in numbers: (text, headlines) --------------------------------------------------------------------
 ASC = 1550                                               # Inter: 1490, level with the capitals
@@ -30,32 +39,44 @@ WIDE = {**dict.fromkeys("oceOQ", (1.020, 1.052)), **dict.fromkeys("bdpqgCGD", (1
 LOWER, UPPER, FIGURES = (1.012, 1.035), (1.015, 1.035), (1.0, 1.020)     # letters not listed
 LETTERS = (-10, 20)                                      # added to each letter's width, half on each side; text is a little tighter than Inter
 DIAGONALS, LESS = set("vwxyzkAVWXYKj&"), .3              # letters that sit close already take this much of it
-WORDS = (-34, -20)                                       # added to the word space, on top of that
+WORDS = (-71, -20)                                       # added to the word space, on top of that: in text it is .45 of the x-height
+BLACK_WORDS = (80, 46)                                   # given back to the word space as the weight reaches Black, or words run together, after a comma above all
+STURDY = .045                                            # Regular at text sizes, on the way from Inter's Regular (0) to its Black (1); a stroke is .169 of the x-height
 BLACK = .55                                              # how much of that is left at Black, whose spaces are already narrow
 TEXT_SHAPE = .2                                          # how far t, f, r, y and j move from Inter's text shape to its headline shape
 BEND, LONGER = .15, 8                                    # how far their ends rise, as a share of their length, and how much further they reach
 TABLES = (1262, 1226)                                    # the width of a figure in tables (Inter: 1328, 1320)
 DEFAULTS = ("cv03", "cv04", "ss03")                      # Inter's alternates that trade places with the regular forms
 LEVEL = .6                                               # how far the bowl of a moves from Inter's slope toward level
+# Greek and Cyrillic letters drawn on their own follow the Latin letter they are most like.
+KIN = {**{f"uni{u:04X}": k for k, us in {"O": (0x3F4, 0x424, 0x42E, 0x472, 0x4D8), "C": (0x3FD, 0x404, 0x42D), "D": (0x411, 0x42A, 0x42C, 0x42F), "H": (0x413, 0x418, 0x427, 0x428, 0x40B), "K": (0x416, 0x423),
+         "o": (0x431, 0x444, 0x44D, 0x44E, 0x454, 0x4E9, 0x3C2, 0x3D1), "n": (0x432, 0x433, 0x438, 0x43F, 0x447, 0x448, 0x44A, 0x44C, 0x44F, 0x434, 0x43B, 0x452, 0x45A), "s": (0x437,), "k": (0x436, 0x43A)}.items() for u in us},
+       "Theta": "O", "Phi": "O", "uni03A9": "O", "Gamma": "H", "Pi": "H", "Kacyr": "K", "alpha": "o", "beta": "b", "delta": "o", "epsilon": "s", "eta": "n", "theta": "o", "omega": "o", "phi": "o", "phigreek": "o", "psi": "n", "rho": "p", "sigma": "o", "nu": "v", "gamma": "v", "chi": "v", "lambda": "v", "t.sc": "n", "pecyrillicturn": "n"}
+# Cyrillic letters that Inter puts together from two parts, such as ц and its tail. Here each is drawn as one, so that the parts grow together.
+JOINED = {f"uni{ord(c):04X}": k for k, cs in {"H": "ЦЏҢӉӍЩҶҸҊӋӅӶҾӺҔҦ", "D": "Ы", "K": "ҚҖ", "X": "ҲӼ", "T": "ҬЂ", "O": "Ѹ", "n": "цщџңӊҷҹӌӷҭӎӆԯҋљыӻ", "k": "қҗ", "x": "ҳ", "o": "ѹ"}.items() for c in cs}
+KIN.update(JOINED); FLAT.update(JOINED)
 ROUNDER = .62                                            # how far a bowl moves from Inter's curve toward an ellipse
+FIRM = .5                                                # how much of that the inside of a bowl takes; under 1, counters stay a little squarer than the outside, or the letter looks inflated
 PIECES = 4                                               # how many curves draw a quarter of a bowl; with two, the bend comes and goes, and O looks flat on the diagonals
 BOWLS = {*"oceOQCGDbdpqgnmhuRPBSsa", "oslash", "Oslash", "ohorn", "Ohorn", "uhorn", "oe", "OE", "ae", "eth", "thorn", "Thorn", "Eth", "dcroat", "Dcroat", "hbar", "eng", *FLAT}
 BOWLS_FIGURES = {"zero", "two", "three", "five", "six", "eight", "nine"}        # half as far, or a narrow 0 comes to a point
-DOTS, COMMAS = 1.09, 1.05                                # their size, next to Inter's
-CROSSBARS = {("f", "f"): 36, ("f", "t"): 36, ("t", "f"): 16, ("t", "t"): 38, ("parenleft", "j"): 30}       # kerning added where strokes would meet, round ends included
+DOTS = COMMAS = 1                                        # their size next to Inter's
+CROSSBARS = {("f", "f"): 81, ("f", "t"): 81, ("t", "f"): 26, ("t", "t"): 48, ("parenleft", "j"): 30}       # kerning added where strokes would meet, round ends included
 
 mix = lambda pair, o: pair[0] + (pair[1] - pair[0]) * o
+
+def sturdy(o, w): return STURDY if (o, w) == (0, 0) else w
 
 class Pen:
     """Inter at one master, widened and raised to our proportions."""
     def __init__(self, src, o, w, low, cap, rigid):
-        self.src, self.o, self.w, self.low, self.cap, self.rigid, self.xh = src, o, w, low, cap, rigid, 1118 - 62 * o
+        w = sturdy(o, w); self.src, self.o, self.w, self.low, self.cap, self.rigid, self.xh = src, o, w, low, cap, rigid, 1118 - 62 * o
         cm = src.font.getBestCmap(); self.figures = {g for g in cap if g.split(".")[0] in inter.DIGITS} | {cm[ord(c)] for c in inter.SYMBOLS if ord(c) in cm}
 
     def by(self, thin, regular, black): return regular + (black - regular) * self.w if self.w >= 0 else regular + (regular - thin) * self.w
 
     def width(self, name):
-        key = FLAT.get(name, name.split(".")[0])
+        key = KIN.get(name) or FLAT.get(name, name.split(".")[0])
         if key in WIDE: return mix(WIDE[key], self.o)
         return mix(FIGURES if name in self.figures else LOWER if name in self.low else UPPER, self.o)
 
@@ -131,14 +152,70 @@ def draw_one(pen, name):
     p, wide = pen.upper("one"), pen.upper(name)[-3, 0]; p[:-4, 0] += (wide - p[:-4, 0].min() - p[:-4, 0].max()) / 2
     return [contour(*c) for c in pen.split("one", p)], wide
 
-DRAW = {"t": draw_t, "f": draw_f, "r": draw_r, "y": draw_y, "uni0237": draw_j, "a": draw_a, "aogonek": draw_a, "one.tf": draw_one, "f.1": draw_f,
+# Greek and Cyrillic end the way t and j do.
+draw_iota = ending(range(3, 9), 9, 0, (1, 2), edge=13, up=1, back=14, room=LONGER)
+draw_tau = ending(range(3, 13), 13, 0, (1, 2), edge=17, up=1, back=14, room=LONGER)
+IN_TEXT = ("lambda", "chi", "zeta", "xi", "uni03C2", "uni0452", "uni04C4", "uni04C8", "uni04A7", "uni0495")      # these keep the shape Inter gives them in text
+
+DRAW = {"iota": draw_iota, "tau": draw_tau, "t": draw_t, "f": draw_f, "r": draw_r, "y": draw_y, "uni0237": draw_j, "a": draw_a, "aogonek": draw_a, "one.tf": draw_one, "f.1": draw_f,
         "f.i": lambda pen, name: draw_f(pen, name, -4), "f.i.1": lambda pen, name: draw_f(pen, name, -4),
-        **dict.fromkeys(("longs", "germandbls", "germandbls.1"), lambda pen, name: pen.keep(name, text_shape(pen, name)))}
+        **dict.fromkeys(("longs", "germandbls", "germandbls.1", *IN_TEXT), lambda pen, name: pen.keep(name, text_shape(pen, name)))}
+
+# ---- Open ends -----------------------------------------------------------------------------------------------------------
+WEIGHTS = {.2: .243, .4: .42, .6: .61, .8: .8}           # where Medium, SemiBold, Bold and ExtraBold sit between Regular (0) and Black (1), so that each step looks as large as the last; Inter has .18, .36, .54 and .76
+OPEN_SHAPES = .85                                        # how far c, e and s in headlines go toward the openness they have in small text; 0 leaves every end level
+SOFT = ("c", "e", "s", "ae", "eturn", "eogonek", "uni0454", "uni044D", "uni0437", "uni04BD")
+CUT_LOW, CUT_CAP = ("a", "aogonek", "g"), ("C", "G", "G.1", "S", "two", "three", "three.1", "five", "question", "questiondown", "ampersand", "dollar", "cent", "uni042D", "uni0404", "uni04BC")
+LEAN = (15, 10)                                          # how the level ends of other letters lean to match, in degrees: lowercase in headlines, capitals and figures
+IN_SMALL = {"a": 18, "aogonek": 18, "g": 33}              # what Inter gives them in text
+
+def level_ends(name, pts, on):
+    """Where a curved stroke ends in a level cut: the outer corner, the inner one, and which way the outer side runs."""
+    n = len(pts); middle = np.mean([p[0] for p in pts]); out = []
+    for i in range(n):
+        j = (i + 1) % n; a, b = pts[i], pts[j]; wide = abs(b[0] - a[0])
+        if on[i] and on[j] and not on[i - 1] and not on[(j + 1) % n] and wide > 60 and abs(b[1] - a[1]) < .12 * wide and (a[1] > 0 or name == "g"): out.append((i, j, -1) if abs(a[0] - middle) > abs(b[0] - middle) else (j, i, 1))
+    return out
+
+def leaning(pts, on, degrees, found):
+    """Take the outer side of each end back along its curve until the cut leans by this much."""
+    n = len(pts); want = math.tan(math.radians(degrees)); put = {}; at = lambda a, c, b, t: (1 - t) ** 2 * a + 2 * t * (1 - t) * c + t * t * b
+    for o, i, way in found:
+        c, x = (o + way) % n, (o + 2 * way) % n; start = pts[x] if on[x] else (pts[c] + pts[x]) / 2; short = lambda t: abs(at(start, pts[c], pts[o], t)[1] - pts[i][1]) - want * abs(at(start, pts[c], pts[o], t)[0] - pts[i][0])
+        lo, hi = 0.0, 1.0
+        for _ in range(50): t = (lo + hi) / 2; lo, hi = (t, hi) if short(t) > 0 else (lo, t)
+        t = max(t, .02); put[o] = [(at(start, pts[c], pts[o], t), True)]; put[c] = [(start + (pts[c] - start) * t, False)] + ([] if on[x] else [(start, True)])
+        if way == -1: put[c].reverse()
+    return contour(*zip(*(q for k in range(n) for q in put.get(k, [(pts[k], on[k])]))))
+
+SIDES = {"r": ((15, 12), (20, 24)), "f": ((0, 0), (42, 51)), "t": ((0, 0), (0, 13))}      # space taken from before and after a letter, in small text and in headlines
+def closer_sides(base):
+    """A letter with less space around it. Black gives up less, having less to give."""
+    def draw(pen, name):
+        shapes, adv = base(pen, name); k = 1 - .4 * max(0, pen.w); (a, b), (c, d) = SIDES[name.split(".")[0]]; left, right = ((x + (y - x) * pen.o) * k for x, y in ((a, b), (c, d)))
+        return [contour([q - P(left, 0) for q in c[0]], c[1]) for c in shapes], adv - left - right
+    return draw
+
+def open_ends(font, pens):
+    """The letters as they are drawn, with their ends opened."""
+    draw = dict(DRAW)
+    if SIDES: draw.update({n: closer_sides(draw[n]) for n in ("t", "f", "r", "f.1", "f.i", "f.i.1")})
+    plain = lambda pen, n: pen.keep(n, pen.lower(n) if n in pen.low else pen.upper(n)); have = set(font.getGlyphOrder())
+    if not OPEN_SHAPES: return draw
+    for n in SOFT:
+        if n in have: draw[n] = lambda pen, n: pen.keep(n, pen.lower(n, o=pen.o * (1 - OPEN_SHAPES)))
+    for n in CUT_LOW + CUT_CAP:
+        if n not in have: continue
+        base = DRAW.get(n) or plain; found = [level_ends(n, *c) for c in base(pens[3], n)[0]]; small, large = (IN_SMALL[n], LEAN[0] * OPEN_SHAPES) if n in CUT_LOW else (LEAN[1], LEAN[1])
+        def cut(pen, n, base=base, found=found, small=small, large=large):
+            shapes, adv = base(pen, n); return [leaning(*c, small + (large - small) * pen.o, f) if f else c for c, f in zip(shapes, found)], adv
+        draw[n] = cut
+    return draw
 
 # ---- Curves and dots -------------------------------------------------------------------------------------------------
 def rounder(name, masters):
     """Redraw each quarter of a bowl, from where it runs level to where it runs upright, closer to an ellipse."""
-    stem = name.split(".")[0]; much = ROUNDER if stem in BOWLS else ROUNDER / 2 if stem in BOWLS_FIGURES else 0
+    stem = name.split(".")[0]; much = ROUNDER if stem in BOWLS or name in KIN else ROUNDER / 2 if stem in BOWLS_FIGURES else 0
     if not much: return masters
     return [(list(cs), adv) for cs, (_, adv) in zip(zip(*(quarters(c, much) for c in zip(*(m[0] for m in masters)))), masters)]
 
@@ -169,8 +246,9 @@ def quarters(masters, much):
             if j not in arcs: i += 1; continue
             A, B, axis = n[j][0], n[(j + arcs[j]) % N][0], flat[j]; span = B - A; pts = [n[(j + k) % N][0] for k in range(arcs[j] + 1)]; t = np.linspace(0, 1, 24)[:, None]
             run = np.vstack([(1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c_ for a, b, c_ in zip(pts[::2], pts[1::2], pts[2::2])]); go, stay = np.abs((run - A) / span).T[::-1 if axis else 1]
-            square = (8 * go[np.argmin(np.abs(go - (1 - stay)))] - 4) / 3; k = square + (.5523 - square) * much      # .5523 is an ellipse
-            along = np.array([1 - axis, axis]) * span; across = span - along; c += [(q, False) for q in pieces(A, A + along * k, B - across * k, B)]; i += arcs[j]
+            along = np.array([1 - axis, axis]) * span; across = span - along; inside = inter.cross(along, across) > 0      # a counter, or the hollow side of an arch
+            square = (8 * go[np.argmin(np.abs(go - (1 - stay)))] - 4) / 3; k = square + (.5523 - square) * much * (FIRM if inside else 1)      # .5523 is an ellipse
+            c += [(q, False) for q in pieces(A, A + along * k, B - across * k, B)]; i += arcs[j]
         out.append(contour(*zip(*c)))
     return out
 
@@ -185,6 +263,7 @@ def pieces(a, b, c, d):
 
 def dots(font):
     """Enlarge the round dots, commas and quotes, and give them the room they take."""
+    if DOTS == COMMAS == 1: return
     src = inter.Source(font); glyf = font["glyf"]; order = font.getGlyphOrder(); new, wider = {}, {}
     for n in order:
         if glyf[n].isComposite() or glyf[n].numberOfContours < 1 or n in ("registered", "placeofinterestsign"): continue
@@ -272,17 +351,28 @@ def build(path):
     opt = subset.Options(); opt.layout_features = sorted(FEATURES); opt.name_IDs = ["*"]; opt.notdef_outline = True; opt.glyph_names = True; opt.drop_tables += ["DSIG"]
     s = subset.Subsetter(opt); s.populate(unicodes=[u for u in inter.UNICODES if u != 0x2132]); s.subset(font)
     src = inter.Source(font); low, cap, rigid = inter.classify(font); glyf = font["glyf"]; order = font.getGlyphOrder()
-    pens = [Pen(src, o, w, low, cap, rigid) for o, w in M]; old = {n: [m[-3, 0] for m in src.masters(n)[0]] for n in order}; drawn = {}
+    pens = [Pen(src, o, w, low, cap, rigid) for o, w in M]; old = {n: [m[-3, 0] for m in src.masters(n)[0]] for n in order}; drawn, plain = {}, set()
+    DRAW = open_ends(font, pens)
     for n in order:
         if n not in FLAT and (glyf[n].isComposite() or glyf[n].numberOfContours == 0): continue
         draw = DRAW.get(n) or (lambda pen, n: pen.keep(n, pen.lower(n))) if n in low else DRAW.get(n) or (lambda pen, n: pen.keep(n, pen.upper(n))) if n in cap else DRAW.get(n)
+        if not draw and STURDY:                         # punctuation, signs and accents keep up with the letters, in the same space
+            own = [src.at(n, o, sturdy(o, w)).copy() for o, w in M]
+            for p, adv in zip(own, old[n]): p[:-4, 0] += (adv - p[-3, 0]) / 2; p[-3, 0] = adv
+            drawn[n] = [pen.keep(n, p) for pen, p in zip(pens, own)]; plain.add(n); continue
         if draw: drawn[n] = [draw(pen, n) for pen in pens]
+        if n in JOINED:                                  # the sides of a tail stand straight
+            for shapes, _ in drawn[n]:
+                pts, on = shapes[-1]
+                for i, a in enumerate(pts):
+                    b = pts[i - 1]
+                    if on[i] and on[i - 1] and 0 < abs(a[0] - b[0]) < .06 * abs(a[1] - b[1]): a[0] = b[0] = (a[0] + b[0]) / 2
 
     # Accented letters follow the letter they are built on.
     parts = {n: [c.glyphName for c in glyf[n].components] for n in order if glyf[n].isComposite() and n not in drawn}
     new = {n: [d[1] for d in ds] for n, ds in drawn.items()}; advance = lambda n, i: new[n][i] if n in new else old[n][i]
     font.setGlyphOrder(order); middle = lambda n: (getattr(glyf[n], "xMin", 0) + getattr(glyf[n], "xMax", 0)) / 2; before = {n: middle(n) for n in drawn}
-    for n, ds in drawn.items(): inter.write_outline(font, n, rounder(n, ds))
+    for n, ds in drawn.items(): inter.write_outline(font, n, ds if n in plain else rounder(n, ds))
     below = ("327", "328", "ogonek", "323", "326", "part")
     while parts:
         for n in [n for n in parts if not any(c in parts for c in parts[n])]:
@@ -293,7 +383,7 @@ def build(path):
                     if n in low or base in low:
                         if n in ("i", "j") or c == "uni0307" and base in ("dotlessi", "uni0237"): pass
                         elif c in low: q[j, 0] += grown                                                  # oe, ij: the second letter
-                        elif q[j, 1] > -200 and not any(b in c for b in below) and base in drawn and src.masters(base)[0][i][:-4, 1].max() > 1300: q[j, 1] += ASC - 1490
+                        elif q[j, 1] > -200 and not any(b in c for b in below) and base in drawn and base not in plain and src.masters(base)[0][i][:-4, 1].max() > 1300: q[j, 1] += ASC - 1490
                     if c not in low and n not in ("i", "j"): q[j, 0] += grown / 2 - (grown * .55 if base == "t" and "ogonek" not in c else 0)       # t grows on the right
                 same = abs(old[n][i] - old[base][i]) < 3
                 q[-3, 0] = (advance(base, i) or 1) if same else old[n][i] + sum(advance(c, i) - old[c][i] for c in names_ if c in low | cap or c in drawn)
@@ -306,17 +396,17 @@ def build(path):
             for g, rec in zip(st.BaseCoverage.glyphs, st.BaseArray.BaseRecord) if st.__class__.__name__ == "MarkBasePos" else []:
                 for an in rec.BaseAnchor:
                     if an and g in before: an.XCoordinate += round(middle(g) - before[g])
-    model_names(font); crossbars(font); spacing(font); dots(font); finish(font, FAMILY); return font
+    model_names(font); crossbars(font); open_pairs(font); closer(font); spacing(font); dots(font); match_bars(font); flush(font); even_weights(font); ligatures(font); finish(font, FAMILY); return font
 
 def spacing(font):
     src = inter.Source(font); glyf = font["glyf"]; cm = font.getBestCmap()
     marks = {g for g, c in font["GDEF"].table.GlyphClassDef.classDefs.items() if c == 3}
     still = {g for g in font.getGlyphOrder() if g in marks or font["hmtx"][g][0] == 0} | {cm[u] for u in (0x5F, 0x2014, 0x2015) if u in cm}
-    lead = lambda n: lead(glyf[n].components[0].glyphName) if glyf[n].isComposite() else {"ampersand": "&", "uni0237": "j"}.get(n.split(".")[0], n.split(".")[0])
+    lead = lambda n: lead(glyf[n].components[0].glyphName) if glyf[n].isComposite() else KIN[n] if n in KIN else {"ampersand": "&", "uni0237": "j"}.get(n.split(".")[0], n.split(".")[0])
     full = {n: [m.copy() for m in src.masters(n)[0]] for n in font.getGlyphOrder() if n not in still}; words = {cm[u] for u in (0x20, 0xA0)}
     for n, ms in full.items():
         for m, (o, w) in zip(ms, M):
-            k = 1 - (1 - BLACK) * max(0, w); d = round(mix(LETTERS, o) * k * (LESS if lead(n) in DIAGONALS else 1) + (mix(WORDS, o) * k if n in words else 0)); m[-3, 0] += d
+            k = 1 - (1 - BLACK) * max(0, w); d = round(mix(LETTERS, o) * k * (LESS if lead(n) in DIAGONALS else 1) + (mix(WORDS, o) * k + mix(BLACK_WORDS, o) * max(0, w) if n in words else 0)); m[-3, 0] += d
             if glyf[n].isComposite():
                 for j, c in enumerate(glyf[n].components): m[j, 0] += d / 2 if c.glyphName in still else 0
             else: m[:-4, 0] += d / 2
@@ -337,6 +427,70 @@ def spacing(font):
             for g, rec in zip(st.BaseCoverage.glyphs, st.BaseArray.BaseRecord) if st.__class__.__name__ == "MarkBasePos" else []:
                 for an in rec.BaseAnchor:
                     if an and g not in still: an.XCoordinate += round(LETTERS[0] * (LESS if lead(g) in DIAGONALS else 1) / 2)
+
+def even_weights(font):
+    wght = font["avar"].segments["wght"]
+    for at, place in WEIGHTS.items(): wght[min(wght, key=lambda v: abs(v - at))] = place
+
+LIGATURES = {0xFB00: "ff", 0xFB01: "fi", 0xFB02: "fl", 0xFB03: "ffi", 0xFB04: "ffl"}
+def ligatures(font):
+    """ﬁ, ﬂ and their kin as single characters, which text copied from a PDF can hold. Each is the same letters, spaced as they are when typed."""
+    if not LIGATURES: return
+    file = io.BytesIO(); font.save(file); small = TTFont(file); opt = subset.Options(); opt.layout_features = ["kern"]; opt.glyph_names = True
+    s = subset.Subsetter(opt); s.populate(text="fil"); s.subset(small); file = io.BytesIO(); small.save(file); cm = font.getBestCmap(); glyf = font["glyf"]; made = {u: [] for u in LIGATURES}
+    for o, w in M:
+        one = instantiateVariableFont(TTFont(io.BytesIO(file.getvalue())), {"opsz": 14 + 18 * o, "wght": 400 + (500 if w > 0 else 300) * w}); gp = one["GPOS"].table if "GPOS" in one else None
+        looks = [gp.LookupList.Lookup[i] for i in sorted({i for r in gp.FeatureList.FeatureRecord if r.FeatureTag == "kern" for i in r.Feature.LookupListIndex})] if gp else []
+        def kern(a, b):
+            total = 0
+            for look in looks:
+                for st in (getattr(t, "ExtSubTable", t) for t in look.SubTable):
+                    if a not in st.Coverage.glyphs: continue
+                    got = [st.Class1Record[st.ClassDef1.classDefs.get(a, 0)].Class2Record[st.ClassDef2.classDefs.get(b, 0)].Value1] if st.Format == 2 else [r.Value1 for r in st.PairSet[st.Coverage.glyphs.index(a)].PairValueRecord if r.SecondGlyph == b]
+                    if got: total += getattr(got[0], "XAdvance", 0) or 0; break
+            return total
+        for u, text in LIGATURES.items():
+            names_ = [cm[ord(c)] for c in text]; at = [0]
+            for a, b in zip(names_, names_[1:] + [None]): at.append(at[-1] + one["hmtx"][a][0] + (kern(a, b) if b else 0))
+            made[u].append(np.array([(x, 0) for x in at[:-1]] + [(0, 0), (at[-1], 0), (0, 0), (0, 0)], float))
+    src = inter.Source(font); order = font.getGlyphOrder(); new = {u: t if t not in order else f"uni{u:04X}" for u, t in LIGATURES.items()}; font.setGlyphOrder(order + list(new.values())); gp = font["GPOS"].table
+    for u, name in new.items():
+        parts, at = [], [[] for _ in M]                      # an i is itself a stem and a dot: use those, since some software cannot draw parts within parts
+        for j, n in enumerate(cm[ord(c)] for c in LIGATURES[u]):
+            own = glyf[n].components if glyf[n].isComposite() else []; parts += [c.glyphName for c in own] or [n]
+            for k in range(len(M)): at[k] += [made[u][k][j] + q for q in (src.masters(n)[0][k][:-4] if own else [np.zeros(2)])]
+        full = [np.vstack(at[k] + [made[u][k][-4:]]) for k in range(len(M))]; g = Glyph(); g.numberOfContours = -1; g.components = []
+        for n, (x, y) in zip(parts, full[0]): p = GlyphComponent(); p.glyphName, p.x, p.y, p.flags = n, int(round(x)), int(round(y)), 4; g.components.append(p)
+        glyf[name] = g; g.recalcBounds(glyf); inter.write_deltas(font, name, full, [], full[0][-3, 0], g.xMin); font["GDEF"].table.GlyphClassDef.classDefs[name] = 2
+        for t in font["cmap"].tables:
+            if t.isUnicode(): t.cmap[u] = name
+        first, last = cm[ord(LIGATURES[u][0])], cm[ord(LIGATURES[u][-1])]      # kerned with its neighbours as its first and last letters are
+        for look in gp.LookupList.Lookup:
+            for st in (getattr(t, "ExtSubTable", t) for t in look.SubTable):
+                if st.__class__.__name__ != "PairPos": continue
+                if st.Format == 1:                       # new letters come last in the font, so adding them at the end keeps each list in order
+                    for ps in st.PairSet:
+                        for r in [r for r in ps.PairValueRecord if r.SecondGlyph == first]: q = copy.deepcopy(r); q.SecondGlyph = name; ps.PairValueRecord.append(q); ps.PairValueCount = len(ps.PairValueRecord)
+                    if last in st.Coverage.glyphs: st.PairSet.append(copy.deepcopy(st.PairSet[st.Coverage.glyphs.index(last)])); st.Coverage.glyphs.append(name); st.PairSetCount = len(st.PairSet)
+                    continue
+                if last in st.Coverage.glyphs: st.Coverage.glyphs.append(name); st.Coverage.glyphs.sort(key=font.getReverseGlyphMap(rebuild=True).get)
+                for d, like in ((st.ClassDef1, last), (st.ClassDef2, first)):
+                    if like in d.classDefs: d.classDefs[name] = d.classDefs[like]
+    font["maxp"].numGlyphs = len(font.getGlyphOrder())
+
+def flush(font):
+    """Move the tick of Ґ to where its bar ends. In Inter's small text it stops 7 units short."""
+    src = inter.Source(font); out = [m.copy() for m in src.masters("uni0490")[0]]; g = font["glyf"]["uni0490"]
+    for m in out: m[:4, 0] += m[4, 0] - m[2, 0]
+    g.coordinates = GlyphCoordinates([tuple(map(round, v)) for v in out[0][:-4]]); g.recalcBounds(font["glyf"]); inter.write_deltas(font, "uni0490", out, [], out[0][-3, 0], g.xMin)
+
+def match_bars(font):
+    """Give ђ the crossbar of ћ, which is lighter in Inter."""
+    src = inter.Source(font); h, bar, place, own = (src.masters(n)[0] for n in ("h", "crossbar", "uni045B", "uni0452")); ends = src.masters("uni0452")[1].endPts; out = []
+    for a, b, p, q in zip(h, bar, place, own):
+        q = q.copy(); old = q[ends[1] + 1:ends[2] + 1]; new = b[:4] + p[1] + [q[:ends[1] + 1, 0][q[:ends[1] + 1, 1] > 1300].min() - a[:-4, 0].min(), 0]
+        corner = lambda s: [tuple(np.round((v - s.min(0)) / np.ptp(s, 0))) for v in s]; order = [corner(new).index(c) for c in corner(old)]; q[ends[1] + 1:ends[2] + 1] = new[order]; out.append(q)
+    g = font["glyf"]["uni0452"]; g.coordinates = GlyphCoordinates([tuple(map(round, v)) for v in out[0][:-4]]); g.recalcBounds(font["glyf"]); inter.write_deltas(font, "uni0452", out, [], out[0][-3, 0], g.xMin)
 
 def model_names(font):
     """Keep hyphens and colons level and at their own width in names like gemma-3-27b: figures no longer count as capitals,
@@ -366,6 +520,74 @@ def crossbars(font):
                     rec = st.Class1Record[st.ClassDef1.classDefs.get(a, 0)].Class2Record[st.ClassDef2.classDefs[b]]
                     if rec.Value1 and getattr(rec.Value1, "XAdvance", None) is not None and not getattr(rec, "opened", 0): rec.Value1.XAdvance += dx; rec.opened = 1
         return
+
+# Pairs that would touch, most of them Greek and Cyrillic, and how much further apart they are here.
+OPEN = {"rł": 45, "r“": 45, "r‘": 45, "ЇЇ": 265, "Її": 115, "ЇУ": 50, "УЇ": 70, "Уї": 70, "ХЇ": 50, "Хї": 60, "КЇ": 40, "ЖЇ": 40, "Жї": 40, "дј": 95, "Дј": 70, "Τζ": 60, "Γζ": 60, "Τξ": 40, "Γξ": 40, "ζϊ": 130, "Ζϊ": 90, "Εϊ": 90, "Σϊ": 90, "Ξϊ": 90, "ξϊ": 70}
+def open_pairs(font):
+    """Give single pairs more room than the group of letters they are kerned with."""
+    gp = font["GPOS"].table; cm = font.getBestCmap(); first = font.getReverseGlyphMap(); new = {}
+    index = next(i for fr in gp.FeatureList.FeatureRecord if fr.FeatureTag == "kern" for i in fr.Feature.LookupListIndex); look = gp.LookupList.Lookup[index]; subs = [getattr(st, "ExtSubTable", st) for st in look.SubTable]
+    def now(a, b):
+        for st in subs:
+            if a not in st.Coverage.glyphs: continue
+            if st.Format == 2: return st.Class1Record[st.ClassDef1.classDefs.get(a, 0)].Class2Record[st.ClassDef2.classDefs.get(b, 0)].Value1
+            got = [r.Value1 for r in st.PairSet[st.Coverage.glyphs.index(a)].PairValueRecord if r.SecondGlyph == b]
+            if got: return got[0]
+    for pair, dx in OPEN.items():
+        a, b = (cm[ord(c)] for c in pair); old = now(a, b); v = otTables.ValueRecord() if hasattr(otTables, "ValueRecord") else ValueRecord(); v.XAdvance = (getattr(old, "XAdvance", 0) or 0) + dx
+        if getattr(old, "XAdvDevice", None): v.XAdvDevice = old.XAdvDevice
+        new.setdefault(a, {})[b] = v
+    st = otTables.PairPos(); st.Format = 1; st.Coverage = otTables.Coverage(); st.Coverage.glyphs = sorted(new, key=first.get); st.ValueFormat1, st.ValueFormat2, st.PairSet = 0x44, 0, []
+    for a in st.Coverage.glyphs:
+        ps = otTables.PairSet(); ps.PairValueRecord = []; st.PairSet.append(ps)
+        for b in sorted(new[a], key=first.get): r = otTables.PairValueRecord(); r.SecondGlyph, r.Value1, r.Value2 = b, new[a][b], None; ps.PairValueRecord.append(r)
+        ps.PairValueCount = len(ps.PairValueRecord)
+    st.PairSetCount = len(st.PairSet)
+    if look.LookupType == 9: ext = otTables.ExtensionPos(); ext.Format, ext.ExtensionLookupType, ext.ExtSubTable = 1, 2, st; st = ext
+    look.SubTable.insert(0, st); look.SubTableCount = len(look.SubTable)
+
+CLOSER = {}                                              # headlines only: how much nearer letters sit after and before t, f and r
+for _c in "acdegoqs": CLOSER.update({"f" + _c: -33, "t" + _c: -22, "r" + _c: -25})
+for _c in "bhkmnpru": CLOSER.update({"f" + _c: -7, "t" + _c: -8, "r" + _c: -8})
+for _c in "ijl": CLOSER.update({"t" + _c: -8, "r" + _c: -8})
+for _c in "vwy": CLOSER.update({"t" + _c: -50})
+for _c in "abcdeghijlmnopqsu": CLOSER.update({_c + "t": -23, _c + "f": -26})
+for _c in ("tt", "ft", "tf", "ff", "rt", "rf"): CLOSER.pop(_c, None)
+APART = {"tf": 75, "ff": 65, "tt": 45, "ft": 35}         # Black only, and Bold by about half: crossbars side by side move apart as they get heavier, or they run into each other
+def closer(font):
+    """Bring letters nearer to t, f and r in headlines. The change grows with the size of the type, and small text keeps its space."""
+    if not CLOSER: return
+    gp, gd = font["GPOS"].table, font["GDEF"].table; cm = font.getBestCmap(); ids = font.getReverseGlyphMap(); store = gd.VarStore; regions = store.VarRegionList.Region
+    peak = lambda r: tuple(a.PeakCoord for a in r.VarRegionAxis); axes = [a.axisTag for a in font["fvar"].axes]; large, heavy = (next(i for i, r in enumerate(regions) if peak(r) == tuple(1.0 if t == tag else 0.0 for t in axes)) for tag in ("opsz", "wght"))
+    index = next(i for fr in gp.FeatureList.FeatureRecord if fr.FeatureTag == "kern" for i in fr.Feature.LookupListIndex); look = gp.LookupList.Lookup[index]; subs = [getattr(st, "ExtSubTable", st) for st in look.SubTable]
+    like = {}
+    for u, n in cm.items():
+        d = unicodedata.normalize("NFD", chr(u))[0]
+        if u < 0x250 or 0x1E00 <= u < 0x1F00: like.setdefault(d, set()).add(n)
+    def now(a, b):
+        for st in subs:
+            if a not in st.Coverage.glyphs: continue
+            if st.Format == 2: return st.Class1Record[st.ClassDef1.classDefs.get(a, 0)].Class2Record[st.ClassDef2.classDefs.get(b, 0)].Value1
+            got = [r.Value1 for r in st.PairSet[st.Coverage.glyphs.index(a)].PairValueRecord if r.SecondGlyph == b]
+            if got: return got[0]
+    data = otTables.VarData(); data.VarRegionIndex = list(range(len(regions))); data.VarRegionCount = len(regions); data.Item = []; rows, outer, new = {}, len(store.VarData), {}
+    for pair in {**CLOSER, **APART}:
+        for a in sorted(like[pair[0]]):
+            for b in sorted(like[pair[1]]):
+                old = now(a, b); row = [0] * len(regions); dev = getattr(old, "XAdvDevice", None)
+                if dev: was = store.VarData[dev.StartSize]; [row.__setitem__(r, row[r] + v) for r, v in zip(was.VarRegionIndex, was.Item[dev.EndSize])]
+                row[large] += CLOSER.get(pair, 0); row[heavy] += APART.get(pair, 0); key = tuple(row)
+                if key not in rows: rows[key] = len(data.Item); data.Item.append(list(row))
+                v = ValueRecord(); v.XAdvance = getattr(old, "XAdvance", 0) or 0; d = v.XAdvDevice = otTables.Device(); d.StartSize, d.EndSize, d.DeltaFormat = outer, rows[key], 0x8000; new.setdefault(a, {})[b] = v
+    data.ItemCount = len(data.Item); data.NumShorts = data.VarRegionCount; store.VarData.append(data); store.VarDataCount = len(store.VarData)
+    st = otTables.PairPos(); st.Format = 1; st.Coverage = otTables.Coverage(); st.Coverage.glyphs = sorted(new, key=ids.get); st.ValueFormat1, st.ValueFormat2, st.PairSet = 0x44, 0, []
+    for a in st.Coverage.glyphs:
+        ps = otTables.PairSet(); ps.PairValueRecord = []; st.PairSet.append(ps)
+        for b in sorted(new[a], key=ids.get): q = otTables.PairValueRecord(); q.SecondGlyph, q.Value1, q.Value2 = b, new[a][b], None; ps.PairValueRecord.append(q)
+        ps.PairValueCount = len(ps.PairValueRecord)
+    st.PairSetCount = len(st.PairSet)
+    if look.LookupType == 9: ext = otTables.ExtensionPos(); ext.Format, ext.ExtensionLookupType, ext.ExtSubTable = 1, 2, st; st = ext
+    look.SubTable.insert(0, st); look.SubTableCount = len(look.SubTable)
 
 def names(font, family, note, version):
     """Name an upright font. italic.py renames its own."""

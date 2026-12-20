@@ -233,7 +233,7 @@ def rounded(masters, found, stems, name):
                 if got is None: got = ((A.p[0] + B.p[0]) / 2, (A.p[0] + B.p[0]) / 2, A.p[0], B.p[0], 0, 0); print("  flat end left on", name, "master", m)
                 c, tip, pa, pb, sa, sb = got
             else:
-                rad = RADIUS * stem; got = fillet(A, B, rad)
+                rad = RADIUS * stem; rad = min(rad, .48 * length(back[0]), .48 * length(after[0])) if name in ("uni0414", "uni0434") else rad; got = fillet(A, B, rad)      # both feet of д alike
                 while (got is None or got[3] > .48 * A.long or got[4] > .48 * B.long) and rad > 1: rad *= .9; got = fillet(A, B, rad)
                 c, pa, pb, sa, sb = got or (A.p[0], A.p[0], B.p[0], 0, 0); tip = None
             cuts[m][ia][1], cuts[m][ib][0] = min(max(0, sa - r), .97 * A.long), min(max(0, sb - r), .97 * B.long); circles[m][k] = (c, tip, pa, pb, ia, ib)
@@ -264,8 +264,10 @@ def squeeze(pts, c, side, tip, meets):
     if abs(np.linalg.det(basis)) < 1e-6: return pts
     move = np.c_[across, meets - tip] @ np.linalg.inv(basis); return [tip + move @ (q - tip) for q in pts]
 
+TAILS = {f"uni{ord(c):04X}" for c in "ЦЏҢӉӍЩҶҊӋӅҚҖҲҬҾӶцщџңӊҷӌӷҭӎӆԯҋқҗҳ"}      # the tail is drawn last
+
 # ---- Overlaps -------------------------------------------------------------------------------------------------------
-MERGE = {"four", "four.tf"}      # strokes drawn separately that share a corner
+MERGE = {"four", "four.tf", "uni0490", "uni0491", "uni0459"}      # strokes drawn separately that share a corner
 
 def merged(shapes, name):
     """The strokes of a letter joined into one outline, if that comes out the same way at every master."""
@@ -294,10 +296,55 @@ def merged(shapes, name):
         fit = []
         for c, kind in zip(first, kinds):
             best = [(sum(math.hypot(*(a[0] - b[0])) for a, b in zip(c, o[r:] + o[:r])), j, r) for j, o in enumerate(shape) if len(o) == len(c) for r in range(len(o)) if [x[1] is None for x in o[r:] + o[:r]] == kind]
-            if not best: print("  strokes left apart in", name); return shapes
+            if not best: return traced(shapes, first, name)
             _, j, r = min(best); fit.append(shape[j][r:] + shape[j][:r])
         done.append(fit)
     return done
+
+def tailed(shapes, name):
+    """A letter and its tail in one outline, which passes from the letter to the tail and back where the two cross."""
+    def cross(a, b):
+        """Where two straight edges cross, as how far along each, and whether the first runs into the second's stroke."""
+        u, v = a[2] - a[0], b[2] - b[0]; det = u[0] * v[1] - u[1] * v[0]
+        return None if a[1] is not None or b[1] is not None or abs(det) < 1e-6 else (*np.linalg.solve(np.c_[u, -v], b[0] - a[0]), det)
+    for shape in shapes:                                 # the tail starts on the line the letter stands on: start it a little inside the letter instead
+        up = lambda q: q + np.array([0, 20]) if abs(q[1]) < 3 else q; shape[-1] = [(up(a), c, up(b)) for a, c, b in shape[-1]]
+    way = 1 if sum(turn(arriving(a), leaving(b)) for a, b in zip(shapes[0][-1], shapes[0][-1][1:] + shapes[0][-1][:1])) > 0 else -1
+    for k, letter in enumerate(shapes[0][:-1]):
+        met = [(i, j, x) for i, a in enumerate(letter) for j, b in enumerate(shapes[0][-1]) if (x := cross(a, b)) and 0 < x[0] < 1 and 0 < x[1] < 1]
+        if len(met) == 2 and met[0][2][2] * met[1][2][2] < 0: break
+    else: print("  tail left apart on", name); return shapes
+    (i, j, _), (m, n, _) = sorted(met, key=lambda x: x[2][2] * way)      # into the tail, and out again
+    def walk(segs, frm, to, p, q):
+        """The outline from a place on one edge to a place on another."""
+        if frm == to and (q - p) @ (segs[frm][2] - segs[frm][0]) > 0: return [(p, None, q)]
+        N = len(segs); return [(p, None, segs[frm][2]), *(segs[(frm + s) % N] for s in range(1, (to - frm - 1) % N + 1)), (segs[to][0], None, q)]
+    out = []
+    for shape in shapes:
+        letter, tail = shape[k], shape[-1]; p, q = (a[0] + (a[2] - a[0]) * cross(a, b)[0] for a, b in ((letter[i], tail[j]), (letter[m], tail[n])))
+        out.append([*shape[:k], walk(tail, j, n, p, q) + walk(letter, m, i, q, p), *shape[k + 1:-1]])
+    return out
+
+def traced(shapes, first, name):
+    """The same join, worked out once and repeated at every master: each point of the joined outline is a point of one stroke, or the place where two straight edges cross."""
+    flat = lambda shape: [s for c in shape for s in c]; base = flat(shapes[0]); every = [flat(s) for s in shapes]
+    off = lambda q, s: abs(float((q - s[0]) @ np.array([-(v := unit(s[2] - s[0]))[1], v[0]]))) if -2 < (q - s[0]) @ unit(s[2] - s[0]) < math.hypot(*(s[2] - s[0])) + 2 else 1e9
+    def source(q):
+        near = min(range(len(base)), key=lambda i: math.hypot(*(base[i][0] - q)))
+        if math.hypot(*(base[near][0] - q)) < 2.5: return near, None
+        on = sorted((off(q, s), i) for i, s in enumerate(base) if s[1] is None); on = [i for d, i in on if d < 2.5]
+        pairs = [(a, b) for k, a in enumerate(on) for b in on[k + 1:] if abs(turn(leaving(base[a]), leaving(base[b])) % math.pi - math.pi / 2) < 1.3]
+        return pairs[0] if pairs else None
+    def place(segs, how):
+        a, b = how
+        if b is None: return segs[a][0]
+        p, u, q, v = segs[a][0], segs[a][2] - segs[a][0], segs[b][0], segs[b][2] - segs[b][0]; t = np.linalg.solve(np.c_[u, -v], q - p); return p + u * t[0]
+    out = [[] for _ in shapes]
+    for c in first:
+        hows = [source(s[0]) for s in c]; curves = [None if s[1] is None else next((i for i, b in enumerate(base) if b[1] is not None and math.hypot(*(b[1] - s[1])) < 2.5 and min(math.hypot(*(b[0] - s[0])) + math.hypot(*(b[2] - s[2])), math.hypot(*(b[2] - s[0])) + math.hypot(*(b[0] - s[2]))) < 5), -1) for s in c]
+        if None in hows or -1 in curves: print("  strokes left apart in", name); return shapes
+        for o, segs in zip(out, every): pts = [place(segs, h) for h in hows]; o.append([(p, None if k is None else segs[k][1], q) for p, k, q in zip(pts, curves, pts[1:] + pts[:1])])
+    return out
 
 # ---- Assembly -------------------------------------------------------------------------------------------------------
 def build(path):
@@ -312,6 +359,7 @@ def build(path):
         flags, ends = [f & 1 for f in g.flags], [0, *(e + 1 for e in g.endPtsOfContours)]
         shapes = [[explicit(list(m[a:b]), flags[a:b]) for a, b in zip(ends, ends[1:])] for m in ms]; unfold(shapes)
         if name in MERGE: shapes = merged(shapes, name)
+        if name in TAILS: shapes = tailed(shapes, name)
         found = plan(shapes[0], stems[0])
         if not any(f[0] for f in found): continue
         drawn = [rounded([sh[c] for sh in shapes], f, stems, name) for c, f in enumerate(found)]       # by contour, then master

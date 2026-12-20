@@ -11,6 +11,8 @@ What carries over, and what changes to fit the grid:
      centre on the capitals. Zero has a slash.
   6. Boxes, blocks and braille, which terminals draw with, are made in grid.py.
   7. Quotes and commas are slanted, and stay lighter than round ones among code. ss03 makes them round, as in Ollama.
+  8. Greek and Cyrillic follow the Latin. Letters that look the same are the same, such as А and A, and each of the others takes its width
+     from the Latin letter it is most like.
 """
 import contextlib, unicodedata
 import numpy as np
@@ -21,7 +23,7 @@ from fontTools.varLib.iup import iup_delta
 from fontTools.varLib.models import VariationModel, supportScalar
 import grid, inter, italic, ollama
 W3 = [0, -1, 1]                                          # Regular, Thin, Black
-FAMILY, VERSION = "Ollama Mono", "1.200"
+FAMILY, VERSION = "Ollama Mono", "1.400"
 
 @contextlib.contextmanager
 def one_axis():
@@ -69,13 +71,14 @@ def solve(fn, target, lo, hi):
 
 mix = lambda v, w: v[0] + (v[1] - v[0]) * max(0, w) if isinstance(v, tuple) else v
 class Pen:
+    diagonal = ()
     def __init__(self, src, w):
         self.src, self.w, self.stem, self.bar = src, w, src.stem(w), src.bar(w); self.xh = src.at("x", w)[:-4, 1].max(); self.cap = src.at("H", w)[:-4, 1].max(); self.s = self.stem * mix((1, .93), w)
     def fit(self, n, width, share=.5, stroke=1.0, height=None, heavy=1.0):
         """Ollama's glyph at another width. Its strokes keep their thickness, times stroke."""
         src, w = self.src, self.w; ink = lambda q: np.ptp(src.flat(n, q)[:, 0]); S = self.s * mix(stroke, w)
         q = solve(lambda q: ink(q) / src.stem(q), width / S, -1.3, 1.6); x = src.flat(n, q)[:, 0] * width / ink(q)
-        p = np.c_[x, src.flat(n, q if n in DIAGONAL else w)[:, 1]]      # diagonals come from one weight, or they would bend
+        p = np.c_[x, src.flat(n, q if n in DIAGONAL or n in self.diagonal else w)[:, 1]]      # diagonals come from one weight, or they would bend
         if height:                                       # (times, centre): taller or shorter, with the same care for level strokes
             times, centre = height; r = solve(lambda r: 1 / src.bar(r), times / (self.bar * mix(heavy, w)), -1.3, 1.6); y = src.flat(n, r)[:, 1]; mid = (y.min() + y.max()) / 2
             p[:, 1] = (y - mid) * times + (centre if centre is not None else mid)
@@ -102,6 +105,38 @@ def letter(pen, n, base):
     p = pen.fit(n, min(w, CELL * MOST), share, STROKE.get(base, 1.0))
     if n in LOWER: points, times = LOWER[n]; p[points, 1] *= times     # the middle of w and W stops short, which lets light in
     return p
+def width(pen, like):
+    """How wide a Latin letter comes out here."""
+    a, b, _ = TABLE[like]; return min(np.ptp(pen.src.flat(like, pen.w)[:, 0]) * mix((a, b), pen.w) * K, CELL * MOST)
+
+# Greek and Cyrillic: the Latin letter each takes its width from, times that width, then as above: the share of space on the left and the strokes.
+KIN = {
+    "Γ": ("E", .98, .64), "Δ": ("A", 1, .5), "Θ": ("O", 1, .5), "Λ": ("A", 1, .5), "Ξ": ("Z", 1, .5), "Π": ("H", 1, .5), "Σ": ("Z", 1.03, .52), "Φ": ("O", 1.13, .5, .95, .84), "Ψ": ("O", 1.12, .5, .95, .84), "Ω": ("O", 1.04, .5), "ϒ": ("Y", .95, .5),
+    "α": ("o", 1.13, .55), "β": ("b", 1, .56), "γ": ("v", 1, .5), "δ": ("o", .98, .5), "ε": ("s", 1, .5), "ζ": ("s", .97, .5), "η": ("n", 1, .5), "θ": ("o", .95, .5), "κ": ("n", 1.02, .62), "λ": ("v", 1.05, .5), "ν": ("v", 1, .5), "ξ": ("s", 1, .5),
+    "π": ("o", 1.12, .5), "ρ": ("p", 1, .56), "ς": ("c", 1, .5), "σ": ("o", 1.10, .42), "τ": ("o", 1, .5), "φ": ("o", 1.22, .5, .93, .82), "χ": ("v", 1, .5), "ψ": ("o", 1.20, .5, .93, .82), "ω": ("o", 1.25, .5, .92, .80),
+    "ϐ": ("o", .98, .5), "ϑ": ("o", 1.06, .5), "ϕ": ("o", 1.20, .5, .93, .82), "ϖ": ("o", 1.26, .5, .90, .78), "ϰ": ("o", 1.16, .5), "ϱ": ("o", .98, .5), "ϵ": ("s", .95, .5), "ϴ": ("O", 1, .5),
+    "Б": ("B", .99, .58), "Г": ("E", .98, .64), "Ґ": ("E", .98, .64), "Д": ("A", 1.02, .5, .97, .90), "Ж": ("O", 1.17, .5, .86, .70), "И": ("H", 1, .5, .97, .92), "К": ("K", 1, .8), "Л": ("H", 1.06, .42), "П": ("H", 1, .5), "У": ("A", .95, .5), "Ф": ("O", 1.13, .5, .95, .84),
+    "Ц": ("H", 1.09, .6), "Ч": ("H", .96, .42), "Ш": ("H", 1.13, .5, .90, .76), "Щ": ("H", 1.21, .66, .88, .72), "Ъ": ("H", 1.18, .5, .96, .90), "Ы": ("H", 1.18, .5, .92, .80), "Ь": ("B", .99, .62), "Э": ("C", 1, .44), "Є": ("C", 1, .56), "Ю": ("H", 1.25, .5, .86, .72), "Я": ("R", 1, .38),
+    "Ђ": ("H", 1.21, .5, .93, .84), "Љ": ("H", 1.27, .5, .82, .66), "Њ": ("H", 1.27, .5, .82, .66), "Ћ": ("H", 1.21, .5, .93, .84), "Џ": ("H", 1, .5),
+    "б": ("o", 1, .5), "в": ("n", .97, .58), "г": ("n", .84, .62), "ґ": ("n", .84, .62), "д": ("n", 1.17, .5, .97, .90), "ж": ("o", 1.25, .5, .86, .72), "з": ("s", .98, .48), "и": ("n", 1, .5), "к": ("n", 1.03, .64), "л": ("n", 1.06, .42), "м": ("n", 1.16, .5, .92, .82), "н": ("n", 1, .5), "п": ("n", 1, .5), "т": ("n", 1.06, .5), "ф": ("o", 1.22, .5, .93, .80),
+    "ц": ("n", 1.10, .62), "ч": ("n", .98, .42), "ш": ("n", 1.21, .5, .90, .76), "щ": ("n", 1.30, .66, .88, .72), "ъ": ("n", 1.22, .5, .95, .88), "ы": ("n", 1.27, .5, .92, .80), "ь": ("n", 1, .6), "э": ("c", 1, .46), "є": ("c", 1, .54), "ю": ("n", 1.35, .5, .86, .72), "я": ("n", 1.02, .40),
+    "ђ": ("n", 1.12, .5), "љ": ("n", 1.35, .5, .80, .64), "њ": ("n", 1.35, .5, .80, .64), "џ": ("n", 1, .5)}
+SLOPED = "ΛϒγκλνχИЖКУижк"                               # their diagonals come from one weight, as in DIAGONAL
+def alike(pen, n, like, times, share, regular=1.0, black=1.0):
+    p = pen.fit(n, min(width(pen, like) * times, CELL * MOST), share, (regular, black))
+    if n in ("uni0490", "uni0491"): p[:4, 0] += p[4, 0] - p[2, 0]      # the tick of Ґ ends where its bar does
+    return p
+def like_its_kin(pen, n, like):
+    """The rest of Cyrillic narrows as much as the Latin letter that Ollama draws it like."""
+    ink = np.ptp(pen.src.flat(n, pen.w)[:, 0]) * width(pen, like) / np.ptp(pen.src.flat(like, pen.w)[:, 0]); w = min(ink, CELL * MOST); return pen.fit(n, w, .5, (w / ink) ** .5)
+TUCK = {"A": (.32, .16), "O": (.10, .07), "uni03A9": (.10, .07)}      # how far the accent of Ά, Ό and Ώ may reach over the letter, as a share of the letter's width
+def beside(pen, n, base):
+    """A Greek capital with its accent on the left, where the letter makes room for it."""
+    both = pen.src.flat(n, pen.w); k = len(pen.src.flat(base, pen.w)); mark = both[k:]; edge, gap = 26, by(pen.w, .030, .026, .016); tuck = mix(TUCK.get(base, 0), pen.w); room = (CELL - 2 * edge - np.ptp(mark[:, 0]) - gap) / (1 - tuck)
+    if base == "I": p, *shape = draw_I(pen, room)
+    else: like = "O" if base == "uni03A9" else base; w = min(width(pen, like), room); p, shape = pen.fit(base, w, 0, (w / width(pen, like)) ** .4), pen.src.shape(base)
+    wide = np.ptp(p[:, 0]); spare = (room - wide) * (1 - tuck) / 2; p[:, 0] += CELL - edge - spare - p[:, 0].max(); mark = mark + [edge + spare - mark[:, 0].min(), 0]
+    f, e_ = pen.src.shape(n); return join((p, *shape), (mark, f[k:], [x - k for x in e_ if x >= k]))
 LOWER = {"W": ([*range(9, 19), *range(29, 37)], .84), "w": ([*range(8, 16), *range(25, 35)], .88)}
 
 # ---- Letters drawn for the grid ---------------------------------------------------------------------------------------
@@ -120,8 +155,8 @@ def slab(pen, top):
     return poly((L, 0), (L, t), (l, t), (l, top - t), (F, top - t), (F, top), (r, top), (r, t), (R, t), (R, 0))
 def draw_i(pen): return slab(pen, pen.xh)
 def draw_l(pen): return slab(pen, pen.src.at("l", pen.w)[:-4, 1].max())
-def draw_I(pen):
-    w, t, c = pen.w, pen.bar * .95, CELL / 2; s = pen.s * 1.04 / 2; h = by(w, .178, .186, .236); H = pen.cap
+def draw_I(pen, room=CELL):
+    w, t, c = pen.w, pen.bar * .95, CELL / 2; s = pen.s * 1.04 / 2; h = min(by(w, .178, .186, .236), room / 2); H = pen.cap
     return poly((c - h, 0), (c - h, t), (c - s, t), (c - s, H - t), (c - h, H - t), (c - h, H), (c + h, H), (c + h, H - t), (c + s, H - t), (c + s, t), (c + h, t), (c + h, 0))
 def draw_one(pen):
     w, t = pen.w, pen.bar * .95; p = pen.src.at("one", w)[:-4]; c = by(w, .336, .3345, .334); s = pen.s * 1.02 / 2; l, r = c - s, c + s; L, R = by(w, .098, .084, .071), by(w, .566, .575, .588); d = l - p[2, 0]
@@ -143,6 +178,11 @@ def draw_r(pen):
     w, t = pen.w, pen.bar * .88; p = pen.src.at("r", w)[:-4].copy(); l, r, E = p[0, 0], p[17, 0], p[9, 0]; l2 = by(w, .215, .205, .140); r2, E2 = l2 + pen.s, by(w, .545, .553, .585); notch = p[2, 0] - r
     reach(p, range(4, 9), range(11, 17), r, r, r2, r2, E, E2); p[[0, 1], 0] = l2; p[17, 0] = r2; p[[2, 3], 0] = r2 + notch; p[9:11, 0] = E2
     return join((p, *pen.src.shape("r")), rect(by(w, .105, .095, .044), 0, by(w, .435, .445, .455), t), rect(by(w, .100, .090, .036), pen.xh - t, l2 + pen.s * .5, pen.xh))
+def draw_iota(pen):
+    """A stem with a curved foot, carried as far as the foot of t."""
+    w = pen.w; p = pen.src.at("iota", w)[:-4].copy(); l, r, E = p[0, 0], p[2, 0], p[8, 0]; l2 = by(w, .255, .248, .205); r2, E2 = l2 + pen.s, by(w, .490, .500, .525)
+    reach(p, [10, 11, 12, 13], range(4, 8), l, r, l2, r2, E, E2); p[[0, 1], 0], p[[2, 3], 0] = l2, r2; p[8:10, 0] = E2
+    return p, *pen.src.shape("iota")
 def draw_j(pen):
     w, t = pen.w, pen.bar * .88; n = "uni0237"; p = pen.src.at(n, w)[:-4].copy(); l, r, E = p[0, 0], p[1, 0], p[8, 0]; l2 = by(w, .355, .345, .287); r2, E2 = l2 + pen.s, by(w, .135, .125, .085)
     reach(p, range(2, 8), range(10, 15), r, l, r2, l2, E, E2); p[0, 0], p[1, 0] = l2, r2; p[8:10, 0] = E2
@@ -155,7 +195,7 @@ def draw_M(pen):
 def draw_ldot(pen):
     d = pen.src.flat("period", pen.w); d = d - (d.min(0) + d.max(0)) / 2
     return join(draw_l(pen), (d + [by(pen.w, .480, .490, .548), pen.xh * .55], *pen.src.shape("period")))
-DRAWN = {"ldot": draw_ldot, "dotlessi": draw_i, "uni0237": draw_j, "l": draw_l, "I": draw_I, "one": draw_one, "f": draw_f, "t": draw_t, "r": draw_r, "M": draw_M}
+DRAWN = {"ldot": draw_ldot, "dotlessi": draw_i, "uni0237": draw_j, "l": draw_l, "I": draw_I, "one": draw_one, "f": draw_f, "t": draw_t, "r": draw_r, "M": draw_M, "iota": draw_iota}
 
 # ---- Signs ------------------------------------------------------------------------------------------------------------------
 def signs(pen):
@@ -189,10 +229,11 @@ EVEN = {**dict.fromkeys(ARROWS, .79), "arrowboth": .62, "arrowupdn": .70, "copyr
 LEVEL = {"arrowleft", "arrowright", "arrowboth", "infinity"}
 OWN = {0x1A0: "Ohorn", 0x1A1: "ohorn", 0x1AF: "Uhorn", 0x1B0: "uhorn"}      # Ollama has these only inside other letters
 def characters(cover):
-    """Every Latin letter and accent in Ollama, its punctuation and currency, and the signs that code and terminals use."""
+    """Every Latin letter and accent in Ollama, today's Greek and Cyrillic, its punctuation and currency, and the signs that code and terminals use."""
     signs = [*range(0x20, 0x7F), *range(0xA0, 0xC0), 0xD7, 0xF7, *range(0x2C2, 0x2E0), 0x2116, 0x2122, *range(0x2190, 0x219A), 0x21A9, 0x21AA, 0x21B3, 0x21B5, 0x21E4, 0x21E5, 0x21E7, 0x2212, 0x221A, 0x221E, 0x2248, 0x2260, 0x2264, 0x2265,
              0x2303, 0x2318, 0x2325, 0x2326, 0x232B, 0x238B, 0x23CE, 0x25A0, 0x25A1, 0x25B2, 0x25B6, 0x25BC, 0x25C0, 0x25C6, 0x25C7, 0x25CB, 0x25CF, 0x2713, 0x2717]
-    return [u for u in cover if u in signs or unicodedata.category(chr(u))[0] in "LM" and u < 0x2000 or 0x2010 <= u <= 0x2044 and unicodedata.category(chr(u))[0] in "PS" or 0x2070 <= u <= 0x20CF]
+    old = [*range(0x370, 0x37E), 0x37F, *range(0x3CF, 0x400), *range(0x460, 0x48A), *range(0x1F00, 0x2000)]; signs += [0x37E, 0x384, 0x385, 0x387, 0x3D0, 0x3D1, 0x3D2, 0x3D5, 0x3D6, 0x3F0, 0x3F1, 0x3F4, 0x3F5]      # ancient Greek and Church Slavonic stay out, but the Greek letters that mathematics uses do not
+    return [u for u in cover if u in signs or unicodedata.category(chr(u))[0] in "LM" and u < 0x2000 and u not in old or 0x2010 <= u <= 0x2044 and unicodedata.category(chr(u))[0] in "PS" or 0x2070 <= u <= 0x20CF]
 
 def made_by_features(font):
     """Glyphs that text can turn into without having a code of their own, such as a letter and two accents typed apart."""
@@ -238,16 +279,23 @@ def build(path):
     ALSO |= {n for n in made_by_features(font) if classes.get(n) != 3}
     marks = {n for n in order if classes.get(n) == 3 or n not in cover.values() and n not in ALSO}      # accents, and the parts that letters are built from
     made, shape, parts = {}, {}, {}; signed = [signs(p) for p in pens]
-    letters = {n: unicodedata.normalize("NFD", chr(u))[0] for u, n in cover.items()}; names = {chr(u): n for u, n in cover.items()}
+    letters = {n: unicodedata.normalize("NFD", chr(u))[0] for u, n in cover.items()}; chars = {n: chr(u) for u, n in cover.items()}; names = {chr(u): n for u, n in cover.items()}; kin = {names[c]: v for c, v in KIN.items() if c in names}; tonos = {names[c] for c in "ΆΈΉΊΌΎΏ" if c in names}
+    for p in pens: p.diagonal = {names[c] for c in SLOPED if c in names}
+    def same(n):
+        """The letter this one is a copy of, as А is of A."""
+        c = glyf[n].components if glyf[n].isComposite() else []; return same(c[0].glyphName) if len(c) == 1 and (c[0].x, c[0].y) == (0, 0) else n
     for n in order:
         if n in marks: continue
-        g = glyf[n]; root = n.split(".")[0]
+        g = glyf[n]; own = same(n); root = own.split(".")[0]
         if not g.isComposite() and g.numberOfContours == 0: made[n] = None; continue
-        if n in DRAWN: r = [DRAWN[n](p) for p in pens]; made[n] = [x[0] for x in r]; shape[n] = r[0][1:]; continue
+        if own in DRAWN or n in tonos: r = [DRAWN[own](p) if own in DRAWN else beside(p, n, same(g.components[0].glyphName)) for p in pens]; made[n] = [x[0] for x in r]; shape[n] = r[0][1:]; continue
         if n in signed[0]: made[n] = [x[n] for x in signed]; shape[n] = src.shape(n); continue
         if g.isComposite() and len(g.components) > 1 and all(c.glyphName in marks for c in g.components[1:]) and g.components[0].glyphName not in marks: parts[n] = [c.glyphName for c in g.components]; continue
         base = root if root in TABLE else names.get(letters.get(n, ""), ""); base = base if base in TABLE else {"eogonek": "e", "aogonek": "a", "uogonek": "u", "oslash": "o", "Oslash": "O", "dcroat": "d", "hbar": "h", "Eth": "D", "Dcroat": "D"}.get(root, "")
-        if base: made[n] = [letter(p, n, base) for p in pens]
+        like = kin.get(n) or kin.get(own) or kin.get(n.split(".")[0])
+        if like: made[n] = [alike(p, n, *like) for p in pens]
+        elif base: made[n] = [letter(p, n, base) for p in pens]
+        elif 0x370 <= ord(chars.get(n, " ")) < 0x530 and unicodedata.category(chars[n])[0] == "L": made[n] = [like_its_kin(p, n, ollama.KIN.get(n, "H" if chars[n].isupper() else "n")) for p in pens]
         else:
             made[n] = []
             for p in pens: ink = np.ptp(src.flat(n, p.w)[:, 0]); made[n].append(p.fit(n, min(ink, CELL * .94), stroke=min(1, (CELL * .94 / ink) ** .35)) if ink > CELL * .94 else p.move(n))
@@ -259,7 +307,7 @@ def build(path):
         out = []
         for i, p in enumerate(pens):
             old = src.flat(n, p.w); new = made[n][i] if made.get(n) is not None else old
-            if n in DRAWN and n != "M":
+            if same(n) in DRAWN and same(n) != "M":
                 y = p.xh * .4; a, b = span(old, src.shape(n), y), span(new, shape[n], y); out.append((np.mean(a), np.mean(b), 1.0))
             else: out.append(((old[:, 0].min() + old[:, 0].max()) / 2, (new[:, 0].min() + new[:, 0].max()) / 2, np.ptp(new[:, 0]) / np.ptp(old[:, 0])))
         return out
