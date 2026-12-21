@@ -227,7 +227,6 @@ ARROWS = ("arrowleft", "arrowright", "arrowup", "arrowdown", "arrowboth", "arrow
 EVEN = {**dict.fromkeys(ARROWS, .79), "arrowboth": .62, "arrowupdn": .70, "copyright": .78, "registered": .92, "placeofinterestsign": .74, "uni2325": .80, "uni21E7": .80, "uni2303": .80, "filledbox": .74, "uni25A1": .74, "circlewhite": .74, "circleblack": .74, "dngb_check": .80, "dngb_ballotx": .80, "infinity": .68,
         **dict.fromkeys(("diamondblack", "diamondwhite", "triagup", "triagdn", "triagrt", "uni25C0", "uni21B3", "uni21A9", "uni21AA", "uni21E4", "uni21E5", "uni23CE", "uni232B", "uni2326", "uni238B"), .80), "triagrt": .62, "uni25C0": .62}
 LEVEL = {"arrowleft", "arrowright", "arrowboth", "infinity"}
-OWN = {0x1A0: "Ohorn", 0x1A1: "ohorn", 0x1AF: "Uhorn", 0x1B0: "uhorn"}      # Ollama has these only inside other letters
 def characters(cover):
     """Every Latin letter and accent in Ollama, today's Greek and Cyrillic, its punctuation and currency, and the signs that code and terminals use."""
     signs = [*range(0x20, 0x7F), *range(0xA0, 0xC0), 0xD7, 0xF7, *range(0x2C2, 0x2E0), 0x2116, 0x2122, *range(0x2190, 0x219A), 0x21A9, 0x21AA, 0x21B3, 0x21B5, 0x21E4, 0x21E5, 0x21E7, 0x2212, 0x221A, 0x221E, 0x2248, 0x2260, 0x2264, 0x2265,
@@ -267,9 +266,7 @@ def slanted_quotes(font):
 
 @one_axis()
 def build(path):
-    font = text_size(path); slanted_quotes(font); 
-    for t in font["cmap"].tables:
-        if t.isUnicode(): t.cmap.update({u: n for u, n in OWN.items() if n in font["glyf"].glyphs})
+    font = text_size(path); slanted_quotes(font)
     for n in font.getGlyphOrder():
         if font["gvar"].variations.get(n) is None: font["gvar"].variations[n] = []
     opt = subset.Options(); opt.layout_features = ["ccmp", "locl", "mark", "mkmk", "zero", "ss03"]; opt.name_IDs = ["*"]; opt.notdef_outline = True; opt.glyph_names = True; opt.drop_tables += ["DSIG"]

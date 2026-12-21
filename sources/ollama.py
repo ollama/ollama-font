@@ -38,7 +38,7 @@ FAMILY, VERSION = "Ollama", "1.600"
 # ---- The design, in numbers: (text, headlines) --------------------------------------------------------------------
 ASC = 1550                                               # Inter: 1490, level with the capitals
 WIDE = {**dict.fromkeys("oeOQ", (1.020, 1.052)), **dict.fromkeys("bdpqgCGD", (1.015, 1.045)), **dict.fromkeys("nhumas", (1.012, 1.042)),
-        **dict.fromkeys("VWXYZK", (1.008, 1.030)), **dict.fromkeys("HNUMEFLT", (1.015, 1.032)), "t": (1.21, 1.18), "r": (1.10, 1.13), "f": (1.05, 1.07), "i": (1, 1), "l": (1, 1), "j": (1, 1), "I": (1, 1),
+        **dict.fromkeys("VWXYZK", (1.008, 1.030)), **dict.fromkeys("HNUMEFLT", (1.015, 1.032)), "t": (1.21, 1.18), "tbar": (1.21, 1.18), "r": (1.10, 1.13), "f": (1.05, 1.07), "i": (1, 1), "l": (1, 1), "j": (1, 1), "I": (1, 1),
         # Inter's lowercase t is narrow and its diagonals wide; here they move to the width of the letters around them
         "c": (.997, 1.025), "v": (.951, 1.002), "y": (.962, .976), "w": (.967, 1.004), "x": (.980, 1.011), "k": (.996, 1.024), "z": (.938, 1.023)}
 LOWER, UPPER, FIGURES = (1.012, 1.035), (1.015, 1.035), (1.0, 1.020)     # letters not listed
@@ -60,6 +60,9 @@ KIN = {**{f"uni{u:04X}": k for k, us in {"O": (0x3F4, 0x424, 0x42E, 0x472, 0x4D8
 # Cyrillic letters that Inter puts together from two parts, such as ц and its tail. Here each is drawn as one, so that the parts grow together.
 JOINED = {f"uni{ord(c):04X}": k for k, cs in {"H": "ЦЏҢӉӍЩҶҸҊӋӅӶҾӺҔҦ", "D": "Ы", "K": "ҚҖ", "X": "ҲӼ", "T": "ҬЂ", "O": "Ѹ", "n": "цщџңӊҷҹӌӷҭӎӆԯҋљыӻ", "k": "қҗ", "x": "ҳ", "o": "ѹ"}.items() for c in cs}
 KIN.update(JOINED); FLAT.update(JOINED)
+# Letters of African languages and Azerbaijani, after the Latin letter each is built like.
+KIN.update({"uni0254": "c", "uni0186": "C", "eturn": "e", "uni018F": "O", "uni0253": "b", "uni0257": "d", "drthook": "d", "uni018A": "D", "uni0199": "k", "uni0198": "K",
+            "uni01B4": "y", "uni01B3": "Y", "gamma1": "v", "Gamma1": "V", "vscript": "u", "Vcursive": "U", "uni0191": "F"})
 ROUNDER = .62                                            # how far a bowl moves from Inter's curve toward an ellipse
 FIRM = .5                                                # how much of that the inside of a bowl takes; under 1, counters stay a little squarer than the outside, or the letter looks inflated
 PIECES = 4                                               # how many curves draw a quarter of a bowl; with two, the bend comes and goes, and O looks flat on the diagonals
@@ -162,7 +165,7 @@ draw_iota = ending(range(3, 9), 9, 0, (1, 2), edge=13, up=1, back=14, room=LONGE
 draw_tau = ending(range(3, 13), 13, 0, (1, 2), edge=17, up=1, back=14, room=LONGER)
 IN_TEXT = ("lambda", "chi", "zeta", "xi", "uni03C2", "uni0452", "uni04C4", "uni04C8", "uni04A7", "uni0495")      # these keep the shape Inter gives them in text
 
-DRAW = {"iota": draw_iota, "tau": draw_tau, "t": draw_t, "f": draw_f, "r": draw_r, "y": draw_y, "uni0237": draw_j, "a": draw_a, "aogonek": draw_a, "one.tf": draw_one, "f.1": draw_f,
+DRAW = {"iota": draw_iota, "tau": draw_tau, "t": draw_t, "tbar": lambda pen, name: draw_t(pen, name, 4), "f": draw_f, "r": draw_r, "y": draw_y, "uni0237": draw_j, "a": draw_a, "aogonek": draw_a, "one.tf": draw_one, "f.1": draw_f,
         "f.i": lambda pen, name: draw_f(pen, name, -4), "f.i.1": lambda pen, name: draw_f(pen, name, -4),
         **dict.fromkeys(("longs", "germandbls", "germandbls.1", *IN_TEXT), lambda pen, name: pen.keep(name, text_shape(pen, name)))}
 
@@ -193,7 +196,7 @@ def leaning(pts, on, degrees, found):
         if way == -1: put[c].reverse()
     return contour(*zip(*(q for k in range(n) for q in put.get(k, [(pts[k], on[k])]))))
 
-SIDES = {"r": ((15, 12), (20, 24)), "f": ((0, 0), (42, 51)), "t": ((6, 8), (16, 19))}      # space taken from before and after a letter, in small text and in headlines
+SIDES = {"r": ((15, 12), (20, 24)), "f": ((0, 0), (42, 51)), "t": ((6, 8), (16, 19)), "tbar": ((6, 8), (16, 19))}      # space taken from before and after a letter, in small text and in headlines
 def closer_sides(base):
     """A letter with less space around it. Black gives up less, having less to give."""
     def draw(pen, name):
@@ -211,7 +214,7 @@ def headline_width(pen, n):
 def open_ends(font, pens):
     """The letters as they are drawn, with their ends opened."""
     draw = dict(DRAW)
-    if SIDES: draw.update({n: closer_sides(draw[n]) for n in ("t", "f", "r", "f.1", "f.i", "f.i.1")})
+    if SIDES: draw.update({n: closer_sides(draw[n]) for n in ("t", "tbar", "f", "r", "f.1", "f.i", "f.i.1")})
     plain = lambda pen, n: pen.keep(n, pen.lower(n) if n in pen.low else pen.upper(n)); have = set(font.getGlyphOrder())
     if not OPEN_SHAPES: return draw
     for n in SOFT:
@@ -354,7 +357,7 @@ def alternates(font):
 
 # ---- Assembly --------------------------------------------------------------------------------------------------------
 FEATURES = ["kern", "mark", "mkmk", "cpsp", "calt", "ccmp", "locl", "case", "tnum", "pnum", "zero", "frac", "numr", "dnom", "sups", "subs", "sinf", "ordn",
-            "cv01", "cv02", "cv03", "cv04", "cv06", "cv07", "cv08", "cv09", "cv10", "cv11", "ss03"]
+            "cv01", "cv02", "cv03", "cv04", "cv06", "cv07", "cv08", "cv09", "cv10", "ss03"]
 
 def build(path):
     font = TTFont(path, recalcTimestamp=False)
@@ -565,7 +568,8 @@ for _c in "ijl": CLOSER.update({"t" + _c: -8, "r" + _c: -8})
 for _c in "vwy": CLOSER.update({"t" + _c: -50})
 for _c in "abcdeghijlmnopqsu": CLOSER.update({_c + "t": -23, _c + "f": -26})
 for _c in ("tt", "ft", "tf", "ff", "rt", "rf"): CLOSER.pop(_c, None)
-APART = {"tf": 75, "ff": 65, "tt": 45, "ft": 35}         # Black only, and Bold by about half: crossbars side by side move apart as they get heavier, or they run into each other
+APART = {"tf": 75, "ff": 65, "tt": 45, "ft": 35,
+         "(j": 45, "[j": 20, "{j": 20, "jj": 18, "vv": 16, "vw": 16, "vy": 24, "wv": 12, "ww": 28, "wy": 20, "yv": 18, "yw": 18, "yy": 26, "kw": 18, "kx": 28, "xx": 14}         # Black only, and Bold by about half: crossbars side by side move apart as they get heavier, or they run into each other
 def closer(font):
     """Bring letters nearer to t, f and r in headlines. The change grows with the size of the type, and small text keeps its space."""
     if not CLOSER: return
