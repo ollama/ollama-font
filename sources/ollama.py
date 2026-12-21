@@ -37,7 +37,7 @@ from inter import M, P, FLAT, contour
 from fontTools.ttLib.tables import otTables
 from fontTools.ttLib.tables.otBase import ValueRecord
 from fontTools.varLib.instancer import instantiateVariableFont
-FAMILY, VERSION = "Ollama", "1.600"
+FAMILY, VERSION = "Ollama", "1.700"
 
 # ---- The design, in numbers: (text, headlines) --------------------------------------------------------------------
 ASC = 1550                                               # Inter: 1490, level with the capitals
