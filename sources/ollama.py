@@ -3,7 +3,8 @@
 Weights, capital height, x-height and level or upright stroke ends are Inter's, and corners stay sharp. What changes:
 
   1. Curved ends. In text Inter bends the ends of t, f, r and y; in headlines it flattens and shortens them. Here they bend,
-     a little more than in Inter's text, at every size, and j joins them.
+     a little more than in Inter's text, at every size, and j joins them. In headlines the arm of r and the tail of t get shorter,
+     though not as short as Inter's.
   2. Wider letters. Letters open by about 4% in headlines and 1 to 2% in text, t and r by 10% or more.
      Headlines tighten as they grow, to about Inter's space between letters, and word spaces are a little narrower.
   3. Taller ascenders. b, d, f, h, k and l stand 4% above the capitals, which tells l from I.
@@ -18,7 +19,7 @@ Weights, capital height, x-height and level or upright stroke ends are Inter's, 
      above it step up evenly.
  10. Open letters. In headlines c, e and s stay nearly as open as in text, at the width of
      headline letters, and the other letters with level ends lean to match.
- 11. t, f and r have less space on their right, and in headlines sit closer to their neighbors. Black has wider word spaces.
+ 11. t, f and r have less space on their right, and in headlines the letters after them sit closer. Black has wider word spaces.
  12. ﬁ, ﬂ, ﬀ, ﬃ and ﬄ as single characters.
  13. Even widths. t is wider than Inter's, and c, v, w, x, y, k and z a little narrower, so each sits with the letters
      around it.
@@ -50,6 +51,7 @@ STURDY = .045                                            # Regular at text sizes
 BLACK = .55                                              # how much of that is left at Black, whose spaces are already narrow
 TEXT_SHAPE = .2                                          # how far t, f, r, y and j move from Inter's text shape to its headline shape
 BEND, LONGER = .15, 8                                    # how far their ends rise, as a share of their length, and how much further they reach
+TRIM = {"r": 64, "t": 36}                                # headlines only: how much shorter the arm of r and the tail of t are, so they don't leave a gap after them
 TABLES = (1262, 1226)                                    # the width of a figure in tables (Inter: 1328, 1320)
 DEFAULTS = ("cv03", "cv04", "ss03")                      # Inter's alternates that trade places with the regular forms
 LEVEL = .6                                               # how far the bowl of a moves from Inter's slope toward level
@@ -128,12 +130,12 @@ def ending(before, first, last, after, edge, up, way=1, back=0, room=0, ready=la
     outline. edge: a point at the end in Inter. up: 1 if the stroke rises to its end, -1 if it falls. way: 1 to the right, -1 to the left.
     room: added to the width of the letter."""
     def draw(pen, name, shift=0):
-        p = text_shape(pen, name); flags = [bool(f & 1) for f in pen.src.masters(name)[1].flags]; ready(pen, p); x = p[edge + shift, 0] + LONGER * way
+        p = text_shape(pen, name); flags = [bool(f & 1) for f in pen.src.masters(name)[1].flags]; ready(pen, p); cut = TRIM.get({"tbar": "t"}.get(name, name), 0) * pen.o; x = p[edge + shift, 0] + (LONGER - cut) * way
         def side(i): turn = p[i + shift] - P(back * way * pen.by(.6, 1, 1.2), 0); run = x - turn[0]; return turn, P(turn[0] + run * .5, turn[1]), P(x, turn[1] + abs(run) * BEND * up)
         one, two = side(first), side(last); keep = lambda run: [(p[i + shift], flags[i + shift]) for i in run]
         out = keep(before) + [(one[0], True), (one[1], False), (one[2], True), (two[2], True), (two[1], False), (two[0], True)] + keep(after)
         ends = pen.src.masters(name)[1].endPts; mine = next(k for k, e in enumerate(ends) if first + shift <= e); whole = [contour(*c) for c in pen.split(name, p)]
-        whole[mine] = contour(*zip(*out)); return whole, p[-3, 0] + room
+        whole[mine] = contour(*zip(*out)); return whole, p[-3, 0] + room - cut
     return draw
 
 draw_t = ending(range(4, 9), 9, 16, range(17, 20), edge=13, up=1, back=14, room=LONGER)
@@ -562,16 +564,15 @@ def open_pairs(font):
     look.SubTable.insert(0, st); look.SubTableCount = len(look.SubTable)
 
 CLOSER = {}                                              # headlines only: how much nearer letters sit after t, f and r, and before f, matched to Inter's even spacing
-for _c in "acdegoqs": CLOSER.update({"f" + _c: -33, "t" + _c: -38, "r" + _c: -52})     # the arm of r and the bar of t reach right, over an open space
-for _c in "bhkmnpru": CLOSER.update({"f" + _c: -30, "t" + _c: -35, "r" + _c: -52})
-for _c in "ijl": CLOSER.update({"t" + _c: -32, "r" + _c: -52})
-for _c in "vwy": CLOSER.update({"t" + _c: -25})
-for _c in "vy": CLOSER.update({"r" + _c: -10})                                        # not w, whose point would meet the end of r
+for _c in "acdegoqs": CLOSER.update({"f" + _c: -33, "t" + _c: -14, "r" + _c: -12})     # the arm of f, r and the bar of t reach right, over an open space
+for _c in "bhkmnpru": CLOSER.update({"f" + _c: -30, "t" + _c: -8, "r" + _c: -7})
+for _c in "ijl": CLOSER.update({"t" + _c: -5, "r" + _c: -5})
+for _c in "vwy": CLOSER.update({"r" + _c: 10})                                         # the point of v, w and y would meet the end of r
 for _c in "abcdeghijlmnopqsu": CLOSER.update({_c + "f": -26})                          # nothing before t: its left side is Inter's
 for _c in ("tt", "ft", "tf", "ff", "rt", "rf"): CLOSER.pop(_c, None)
 for _c in "VWY\\": CLOSER["f" + _c] = 24               # headlines sit closer, so the arm of f keeps clear of V, W, Y and \\
 APART = {"tf": 75, "ff": 65, "tt": 45, "ft": 35,
-         "(j": 45, "[j": 20, "{j": 20, "jj": 18, "vv": 16, "vw": 16, "vy": 24, "wv": 12, "ww": 28, "wy": 20, "yv": 18, "yw": 18, "yy": 26, "kw": 18, "kx": 28, "xx": 14, "]j": 12, "kt": 8, "kf": 8}         # Black only, and Bold by about half: crossbars side by side move apart as they get heavier, or they run into each other
+         "(j": 45, "[j": 20, "{j": 20, "jj": 18, "vv": 16, "vw": 16, "vy": 24, "wv": 12, "ww": 28, "wy": 20, "yv": 18, "yw": 18, "yy": 26, "kw": 18, "kx": 28, "xx": 14, "]j": 12, "kt": 8, "kf": 8, "t‘": 15, "t“": 15, "tł": 15}         # Black only, and Bold by about half: crossbars side by side move apart as they get heavier, or they run into each other
 def closer(font):
     """Bring letters nearer to t, f and r in headlines. The change grows with the size of the type, and small text keeps its space."""
     if not CLOSER: return
@@ -590,8 +591,8 @@ def closer(font):
             if got: return got[0]
     data = otTables.VarData(); data.VarRegionIndex = list(range(len(regions))); data.VarRegionCount = len(regions); data.Item = []; rows, outer, new = {}, len(store.VarData), {}
     for pair in {**CLOSER, **APART}:
-        for a in sorted(like[pair[0]]):
-            for b in sorted(like[pair[1]]):
+        for a in sorted(like.get(pair[0]) or {cm[ord(pair[0])]}):
+            for b in sorted(like.get(pair[1]) or {cm[ord(pair[1])]}):
                 old = now(a, b); row = [0] * len(regions); dev = getattr(old, "XAdvDevice", None)
                 if dev: was = store.VarData[dev.StartSize]; [row.__setitem__(r, row[r] + v) for r, v in zip(was.VarRegionIndex, was.Item[dev.EndSize])]
                 row[large] += CLOSER.get(pair, 0); row[heavy] += APART.get(pair, 0); key = tuple(row)
