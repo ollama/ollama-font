@@ -6,7 +6,8 @@ Weights, capital height, x-height and level or upright stroke ends are Inter's, 
      a little more than in Inter's text, at every size, and j joins them. In headlines the arm of r and the tail of t get shorter,
      though not as short as Inter's.
   2. Wider letters. Letters open by about 4% in headlines and 1 to 2% in text, t and r by 10% or more.
-     Headlines tighten as they grow, to about Inter's space between letters, and word spaces are a little narrower.
+     Headlines tighten as they grow, to about Inter's space between letters. Word spaces are a little narrower than Inter's,
+     but stand out from the space between letters by the same amount at every size and weight.
   3. Taller ascenders. b, d, f, h, k and l stand 4% above the capitals, which tells l from I.
   4. The bowl of a meets the stem closer to level.
   5. Inter's alternates as the default: the open 6 and 9, and round commas and quotes. The features that turn them on in Inter
@@ -53,8 +54,9 @@ OPEN_FIGURES = {"six": ((-22, -24), (-30, -30)), "nine": ((-26, -25), (-14, -15)
 # space taken from each side, (text, headline): rounder bowls leave more white beside them, and so does the shoulder of an arch. Lowercase rounds fade out by Black, where they already fit.
 LETTERS = (-10, -4)                                      # added to each letter's width, half on each side; text is a little tighter than Inter
 DIAGONALS, LESS = set("vwxyzkAVWXYKj&"), .3              # letters that sit close already take this much of it
-WORDS = (-71, -20)                                       # added to the word space, on top of that: in text it is .45 of the x-height
-BLACK_WORDS = (80, 46)                                   # given back to the word space as the weight reaches Black, or words run together, after a comma above all
+WORDS = (-20, -4)                                        # added to the word space, on top of that: in text it is .49 of the x-height, so words stand apart as clearly in text as in headlines
+LIGHT_WORDS = (20, 20)                                   # more as the weight goes to Thin, whose letters sit further apart
+BLACK_WORDS = (52, 37)                                   # given back to the word space as the weight reaches Black, or words run together, after a comma above all
 STURDY = .045                                            # Regular at text sizes, on the way from Inter's Regular (0) to its Black (1); a stroke is .169 of the x-height
 BLACK = .55                                              # how much of that is left at Black, whose spaces are already narrow
 TEXT_SHAPE = .2                                          # how far t, f, r, y and j move from Inter's text shape to its headline shape
@@ -464,7 +466,7 @@ def spacing(font):
             m[-3, 0] += want[last] + dr_(parts[last].glyphName, i)
     for n, ms in full.items():
         for m, (o, w) in zip(ms, M):
-            k = 1 - (1 - BLACK) * max(0, w); d = round(mix(LETTERS, o) * k * (LESS if lead(n) in DIAGONALS else 1) + (mix(WORDS, o) * k + mix(BLACK_WORDS, o) * max(0, w) if n in words else 0)); m[-3, 0] += d
+            k = 1 - (1 - BLACK) * max(0, w); d = round(mix(LETTERS, o) * k * (LESS if lead(n) in DIAGONALS else 1) + (mix(WORDS, o) * k + mix(BLACK_WORDS, o) * max(0, w) + mix(LIGHT_WORDS, o) * max(0, -w) if n in words else 0)); m[-3, 0] += d
             if glyf[n].isComposite():
                 for j, c in enumerate(glyf[n].components): m[j, 0] += d / 2 if c.glyphName in still else 0
             else: m[:-4, 0] += d / 2
