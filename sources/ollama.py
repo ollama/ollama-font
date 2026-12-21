@@ -4,15 +4,15 @@ Weights, capital height, x-height and level or upright stroke ends are Inter's, 
 
   1. Curved ends. In text Inter bends the ends of t, f, r and y; in headlines it flattens and shortens them. Here they bend,
      a little more than in Inter's text, at every size, and j joins them.
-  2. Wider letters and open spacing. Letters open by about 4% in headlines and 1 to 2% in text, t and r by 10% or more.
-     Headlines have more space between letters than in Inter, and word spaces are a little narrower.
+  2. Wider letters. Letters open by about 4% in headlines and 1 to 2% in text, t and r by 10% or more.
+     Headlines tighten as they grow, to about Inter's space between letters, and word spaces are a little narrower.
   3. Taller ascenders. b, d, f, h, k and l stand 4% above the capitals, which tells l from I.
   4. The bowl of a meets the stem closer to level.
   5. Inter's alternates as the default: the open 6 and 9, and round commas and quotes. The features that turn them on in Inter
      (cv03, cv04, ss03) turn them off here. The 1 in tables has no foot, and figures in tables sit closer together.
   6. Rounder curves. Inter's bowls are slightly square. Here they move about 60% of the way to an ellipse, figures and the insides half as far.
   7. Text sits a little closer: letters lose 5 font units on each side below headline size, which reads like the other friendly
-     grotesks and holds long paragraphs together better. Headlines are unchanged.
+     grotesks and holds long paragraphs together better. Headlines lose 2.
   8. Greek and Cyrillic, drawn like the Latin: the same curves, widths and endings.
   9. Sturdier text. At text sizes strokes are about 4% heavier than Inter's and words a little closer. Medium is stronger too, and the weights
      above it step up evenly.
@@ -42,7 +42,7 @@ WIDE = {**dict.fromkeys("oeOQ", (1.020, 1.052)), **dict.fromkeys("bdpqgCGD", (1.
         # Inter's lowercase t is narrow and its diagonals wide; here they move to the width of the letters around them
         "c": (.997, 1.025), "v": (.951, 1.002), "y": (.962, .976), "w": (.967, 1.004), "x": (.980, 1.011), "k": (.996, 1.024), "z": (.938, 1.023)}
 LOWER, UPPER, FIGURES = (1.012, 1.035), (1.015, 1.035), (1.0, 1.020)     # letters not listed
-LETTERS = (-10, 20)                                      # added to each letter's width, half on each side; text is a little tighter than Inter
+LETTERS = (-10, -4)                                      # added to each letter's width, half on each side; text is a little tighter than Inter
 DIAGONALS, LESS = set("vwxyzkAVWXYKj&"), .3              # letters that sit close already take this much of it
 WORDS = (-71, -20)                                       # added to the word space, on top of that: in text it is .45 of the x-height
 BLACK_WORDS = (80, 46)                                   # given back to the word space as the weight reaches Black, or words run together, after a comma above all
@@ -568,8 +568,9 @@ for _c in "ijl": CLOSER.update({"t" + _c: -8, "r" + _c: -8})
 for _c in "vwy": CLOSER.update({"t" + _c: -50})
 for _c in "abcdeghijlmnopqsu": CLOSER.update({_c + "t": -23, _c + "f": -26})
 for _c in ("tt", "ft", "tf", "ff", "rt", "rf"): CLOSER.pop(_c, None)
+for _c in "VWY\\": CLOSER["f" + _c] = 24               # headlines sit closer, so the arm of f keeps clear of V, W, Y and \\
 APART = {"tf": 75, "ff": 65, "tt": 45, "ft": 35,
-         "(j": 45, "[j": 20, "{j": 20, "jj": 18, "vv": 16, "vw": 16, "vy": 24, "wv": 12, "ww": 28, "wy": 20, "yv": 18, "yw": 18, "yy": 26, "kw": 18, "kx": 28, "xx": 14}         # Black only, and Bold by about half: crossbars side by side move apart as they get heavier, or they run into each other
+         "(j": 45, "[j": 20, "{j": 20, "jj": 18, "vv": 16, "vw": 16, "vy": 24, "wv": 12, "ww": 28, "wy": 20, "yv": 18, "yw": 18, "yy": 26, "kw": 18, "kx": 28, "xx": 14, "]j": 12, "kt": 8, "kf": 8}         # Black only, and Bold by about half: crossbars side by side move apart as they get heavier, or they run into each other
 def closer(font):
     """Bring letters nearer to t, f and r in headlines. The change grows with the size of the type, and small text keeps its space."""
     if not CLOSER: return
