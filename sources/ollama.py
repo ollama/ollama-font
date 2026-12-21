@@ -22,7 +22,8 @@ Weights, capital height, x-height and level or upright stroke ends are Inter's, 
  11. t, f and r have less space on their right, and in headlines the letters after them sit closer. Black has wider word spaces.
  12. ﬁ, ﬂ, ﬀ, ﬃ and ﬄ as single characters.
  13. Even widths. t is wider than Inter's, and c, v, w, x, y, k and z a little narrower, so each sits with the letters
-     around it. l and I keep the side space of n and H at every size and weight.
+     around it. l and I keep the side space of n and H at every size and weight. Round sides sit a little closer, since rounder
+     bowls leave more white beside them, and so do the shoulders of n, h, m and u.
 """
 import copy, io, math, unicodedata
 import numpy as np
@@ -44,6 +45,10 @@ WIDE = {**dict.fromkeys("oeOQ", (1.020, 1.052)), **dict.fromkeys("bdpqgCGD", (1.
         "c": (.997, 1.025), "v": (.951, 1.002), "y": (.962, .976), "w": (.967, 1.004), "x": (.980, 1.011), "k": (.996, 1.024), "z": (.938, 1.023)}
 LOWER, UPPER, FIGURES = (1.012, 1.035), (1.015, 1.035), (1.0, 1.020)     # letters not listed
 SAME = {"l": "n", "I": "H"}                         # narrow straight letters keep the side space of n and H, though their stems grow heavier
+FIT = {**{c: (((-12, -3), (0, 0)), "fade") for c in "cdegq"}, "o": (((-12, -3), (-4, 0)), "fade"), "b": (((0, 0), (-4, 0)), "fade"), "p": (((0, 0), (-4, 0)), "fade"),
+       **{c: (((0, 0), (-6, -8)), "heavy") for c in "nhm"}, "u": (((-6, -8), (0, 0)), "heavy"),
+       "C": (((-14, -11), (0, 0)), "all"), "G": (((-14, -11), (0, 0)), "all"), "O": (((-14, -11), (-11, -12)), "all"), "Q": (((-14, -11), (-11, -12)), "all"), "D": (((0, -10), (-11, -12)), "all")}
+# space taken from each side, (text, headline): rounder bowls leave more white beside them, and so does the shoulder of an arch. Lowercase rounds fade out by Black, where they already fit.
 LETTERS = (-10, -4)                                      # added to each letter's width, half on each side; text is a little tighter than Inter
 DIAGONALS, LESS = set("vwxyzkAVWXYKj&"), .3              # letters that sit close already take this much of it
 WORDS = (-71, -20)                                       # added to the word space, on top of that: in text it is .45 of the x-height
@@ -424,12 +429,20 @@ def spacing(font):
     full = {n: [m.copy() for m in src.masters(n)[0]] for n in font.getGlyphOrder() if n not in still}; words = {cm[u] for u in (0x20, 0xA0)}
     sides = lambda ms: [(m[:-4, 0].min(), m[-3, 0] - m[:-4, 0].max()) for m in ms]
     fit = {b: [((rl + rr) / 2 - bl, (rl + rr) / 2 - br) for (bl, br), (rl, rr) in zip(sides(full[cm[ord(b)]]), sides(full[cm[ord(r)]]))] for b, r in SAME.items()}
+    plain = lambda n: plain(glyf[n].components[0].glyphName) if glyf[n].isComposite() else None if any(t in n for t in (".sups", ".subs", ".numr", ".dnom", ".sinf")) else n.split(".")[0]
+    def extra(n):
+        out = fit.get(lead(n), [(0, 0)] * len(M))
+        if plain(n) in FIT:
+            (l, r), how = FIT[plain(n)]; k = lambda w: {"fade": 1 - max(0, w), "heavy": 1 - (1 - BLACK) * max(0, w)}.get(how, 1)
+            out = [(a + mix(l, o) * k(w), b + mix(r, o) * k(w)) for (a, b), (o, w) in zip(out, M)]
+        return out
     for n, ms in full.items():
-        if lead(n) not in fit: continue
-        for m, (dl, dr) in zip(ms, fit[lead(n)]):
+        e = extra(n)
+        if not any(dl or dr for dl, dr in e): continue
+        for m, (dl, dr) in zip(ms, e):
             m[-3, 0] += dl + dr
             if glyf[n].isComposite():
-                for j, c in enumerate(glyf[n].components): m[j, 0] += 0 if lead(c.glyphName) == lead(n) else dl
+                for j, c in enumerate(glyf[n].components): m[j, 0] += 0 if j == 0 else dl
             else: m[:-4, 0] += dl
     for n, ms in full.items():
         for m, (o, w) in zip(ms, M):
@@ -453,7 +466,7 @@ def spacing(font):
             st = getattr(st, "ExtSubTable", st)
             for g, rec in zip(st.BaseCoverage.glyphs, st.BaseArray.BaseRecord) if st.__class__.__name__ == "MarkBasePos" else []:
                 for an in rec.BaseAnchor:
-                    if an and g not in still: an.XCoordinate += round(LETTERS[0] * (LESS if lead(g) in DIAGONALS else 1) / 2) + (round(fit[lead(g)][0][0]) if lead(g) in fit else 0)
+                    if an and g not in still: an.XCoordinate += round(LETTERS[0] * (LESS if lead(g) in DIAGONALS else 1) / 2) + round(extra(g)[0][0])
 
 def even_weights(font):
     wght = font["avar"].segments["wght"]
@@ -582,7 +595,7 @@ for _c in "abcdeghijlmnopqsu": CLOSER.update({_c + "f": -26})                   
 for _c in ("tt", "ft", "tf", "ff", "rt", "rf"): CLOSER.pop(_c, None)
 for _c in "VWY\\": CLOSER["f" + _c] = 24               # headlines sit closer, so the arm of f keeps clear of V, W, Y and \\
 APART = {"tf": 75, "ff": 65, "tt": 45, "ft": 35,
-         "(j": 45, "[j": 20, "{j": 20, "jj": 18, "vv": 16, "vw": 16, "vy": 24, "wv": 12, "ww": 28, "wy": 20, "yv": 18, "yw": 18, "yy": 26, "kw": 18, "kx": 28, "xx": 14, "]j": 12, "kt": 8, "kf": 8, "t‘": 15, "t“": 15, "tł": 15}         # Black only, and Bold by about half: crossbars side by side move apart as they get heavier, or they run into each other
+         "(j": 45, "[j": 20, "{j": 20, "jj": 18, "vv": 16, "vw": 16, "vy": 24, "wv": 12, "ww": 28, "wy": 20, "yv": 18, "yw": 18, "yy": 26, "kw": 18, "kx": 28, "xx": 14, "]j": 12, "kt": 8, "kf": 8, "t‘": 15, "t“": 15, "tł": 15, "Qj": 25, "Dł": 10, "Oł": 10, "Qł": 10, "O–": 10, "O—": 10, "Q–": 10, "Q—": 10}         # Black only, and Bold by about half: crossbars side by side move apart as they get heavier, or they run into each other
 def closer(font):
     """Bring letters nearer to t, f and r in headlines. The change grows with the size of the type, and small text keeps its space."""
     if not CLOSER: return
