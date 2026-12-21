@@ -561,12 +561,13 @@ def open_pairs(font):
     if look.LookupType == 9: ext = otTables.ExtensionPos(); ext.Format, ext.ExtensionLookupType, ext.ExtSubTable = 1, 2, st; st = ext
     look.SubTable.insert(0, st); look.SubTableCount = len(look.SubTable)
 
-CLOSER = {}                                              # headlines only: how much nearer letters sit after and before t, f and r
-for _c in "acdegoqs": CLOSER.update({"f" + _c: -33, "t" + _c: -22, "r" + _c: -25})
-for _c in "bhkmnpru": CLOSER.update({"f" + _c: -7, "t" + _c: -8, "r" + _c: -8})
-for _c in "ijl": CLOSER.update({"t" + _c: -8, "r" + _c: -8})
-for _c in "vwy": CLOSER.update({"t" + _c: -50})
-for _c in "abcdeghijlmnopqsu": CLOSER.update({_c + "t": -23, _c + "f": -26})
+CLOSER = {}                                              # headlines only: how much nearer letters sit after t, f and r, and before f, matched to Inter's even spacing
+for _c in "acdegoqs": CLOSER.update({"f" + _c: -33, "t" + _c: -38, "r" + _c: -52})     # the arm of r and the bar of t reach right, over an open space
+for _c in "bhkmnpru": CLOSER.update({"f" + _c: -30, "t" + _c: -35, "r" + _c: -52})
+for _c in "ijl": CLOSER.update({"t" + _c: -32, "r" + _c: -52})
+for _c in "vwy": CLOSER.update({"t" + _c: -25})
+for _c in "vy": CLOSER.update({"r" + _c: -10})                                        # not w, whose point would meet the end of r
+for _c in "abcdeghijlmnopqsu": CLOSER.update({_c + "f": -26})                          # nothing before t: its left side is Inter's
 for _c in ("tt", "ft", "tf", "ff", "rt", "rf"): CLOSER.pop(_c, None)
 for _c in "VWY\\": CLOSER["f" + _c] = 24               # headlines sit closer, so the arm of f keeps clear of V, W, Y and \\
 APART = {"tf": 75, "ff": 65, "tt": 45, "ft": 35,
