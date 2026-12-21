@@ -22,7 +22,7 @@ Weights, capital height, x-height and level or upright stroke ends are Inter's, 
  11. t, f and r have less space on their right, and in headlines the letters after them sit closer. Black has wider word spaces.
  12. ﬁ, ﬂ, ﬀ, ﬃ and ﬄ as single characters.
  13. Even widths. t is wider than Inter's, and c, v, w, x, y, k and z a little narrower, so each sits with the letters
-     around it.
+     around it. l and I keep the side space of n and H at every size and weight.
 """
 import copy, io, math, unicodedata
 import numpy as np
@@ -43,6 +43,7 @@ WIDE = {**dict.fromkeys("oeOQ", (1.020, 1.052)), **dict.fromkeys("bdpqgCGD", (1.
         # Inter's lowercase t is narrow and its diagonals wide; here they move to the width of the letters around them
         "c": (.997, 1.025), "v": (.951, 1.002), "y": (.962, .976), "w": (.967, 1.004), "x": (.980, 1.011), "k": (.996, 1.024), "z": (.938, 1.023)}
 LOWER, UPPER, FIGURES = (1.012, 1.035), (1.015, 1.035), (1.0, 1.020)     # letters not listed
+SAME = {"l": "n", "I": "H"}                         # narrow straight letters keep the side space of n and H, though their stems grow heavier
 LETTERS = (-10, -4)                                      # added to each letter's width, half on each side; text is a little tighter than Inter
 DIAGONALS, LESS = set("vwxyzkAVWXYKj&"), .3              # letters that sit close already take this much of it
 WORDS = (-71, -20)                                       # added to the word space, on top of that: in text it is .45 of the x-height
@@ -421,6 +422,15 @@ def spacing(font):
     still = {g for g in font.getGlyphOrder() if g in marks or font["hmtx"][g][0] == 0} | {cm[u] for u in (0x5F, 0x2014, 0x2015) if u in cm}
     lead = lambda n: lead(glyf[n].components[0].glyphName) if glyf[n].isComposite() else KIN[n] if n in KIN else {"ampersand": "&", "uni0237": "j"}.get(n.split(".")[0], n.split(".")[0])
     full = {n: [m.copy() for m in src.masters(n)[0]] for n in font.getGlyphOrder() if n not in still}; words = {cm[u] for u in (0x20, 0xA0)}
+    sides = lambda ms: [(m[:-4, 0].min(), m[-3, 0] - m[:-4, 0].max()) for m in ms]
+    fit = {b: [((rl + rr) / 2 - bl, (rl + rr) / 2 - br) for (bl, br), (rl, rr) in zip(sides(full[cm[ord(b)]]), sides(full[cm[ord(r)]]))] for b, r in SAME.items()}
+    for n, ms in full.items():
+        if lead(n) not in fit: continue
+        for m, (dl, dr) in zip(ms, fit[lead(n)]):
+            m[-3, 0] += dl + dr
+            if glyf[n].isComposite():
+                for j, c in enumerate(glyf[n].components): m[j, 0] += 0 if lead(c.glyphName) == lead(n) else dl
+            else: m[:-4, 0] += dl
     for n, ms in full.items():
         for m, (o, w) in zip(ms, M):
             k = 1 - (1 - BLACK) * max(0, w); d = round(mix(LETTERS, o) * k * (LESS if lead(n) in DIAGONALS else 1) + (mix(WORDS, o) * k + mix(BLACK_WORDS, o) * max(0, w) if n in words else 0)); m[-3, 0] += d
@@ -443,7 +453,7 @@ def spacing(font):
             st = getattr(st, "ExtSubTable", st)
             for g, rec in zip(st.BaseCoverage.glyphs, st.BaseArray.BaseRecord) if st.__class__.__name__ == "MarkBasePos" else []:
                 for an in rec.BaseAnchor:
-                    if an and g not in still: an.XCoordinate += round(LETTERS[0] * (LESS if lead(g) in DIAGONALS else 1) / 2)
+                    if an and g not in still: an.XCoordinate += round(LETTERS[0] * (LESS if lead(g) in DIAGONALS else 1) / 2) + (round(fit[lead(g)][0][0]) if lead(g) in fit else 0)
 
 def even_weights(font):
     wght = font["avar"].segments["wght"]
