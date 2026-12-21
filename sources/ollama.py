@@ -11,6 +11,7 @@ Weights, capital height, x-height and level or upright stroke ends are Inter's, 
   4. The bowl of a meets the stem closer to level.
   5. Inter's alternates as the default: the open 6 and 9, and round commas and quotes. The features that turn them on in Inter
      (cv03, cv04, ss03) turn them off here. The 1 in tables has no foot, and figures in tables sit closer together.
+     Outside tables the open 6 and 9 sit a little closer, since their open ends leave more white beside them.
   6. Rounder curves. Inter's bowls are slightly square. Here they move about 60% of the way to an ellipse, figures and the insides half as far.
   7. Text sits a little closer: letters lose 5 font units on each side below headline size, which reads like the other friendly
      grotesks and holds long paragraphs together better. Headlines lose 2.
@@ -48,6 +49,7 @@ SAME = {"l": "n", "I": "H"}                         # narrow straight letters ke
 FIT = {**{c: (((-12, -3), (0, 0)), "fade") for c in "cdegq"}, "o": (((-12, -3), (-4, 0)), "fade"), "b": (((0, 0), (-4, 0)), "fade"), "p": (((0, 0), (-4, 0)), "fade"),
        **{c: (((0, 0), (-6, -8)), "heavy") for c in "nhm"}, "u": (((-6, -8), (0, 0)), "heavy"),
        "C": (((-14, -11), (0, 0)), "all"), "G": (((-14, -11), (0, 0)), "all"), "O": (((-14, -11), (-11, -12)), "all"), "Q": (((-14, -11), (-11, -12)), "all"), "D": (((0, -10), (-11, -12)), "all")}
+OPEN_FIGURES = {"six": ((-22, -24), (-30, -30)), "nine": ((-26, -25), (-14, -15))}     # the open 6 and 9 had the spacing of the closed forms; half their extra white comes off
 # space taken from each side, (text, headline): rounder bowls leave more white beside them, and so does the shoulder of an arch. Lowercase rounds fade out by Black, where they already fit.
 LETTERS = (-10, -4)                                      # added to each letter's width, half on each side; text is a little tighter than Inter
 DIAGONALS, LESS = set("vwxyzkAVWXYKj&"), .3              # letters that sit close already take this much of it
@@ -435,15 +437,31 @@ def spacing(font):
         if plain(n) in FIT:
             (l, r), how = FIT[plain(n)]; k = lambda w: {"fade": 1 - max(0, w), "heavy": 1 - (1 - BLACK) * max(0, w)}.get(how, 1)
             out = [(a + mix(l, o) * k(w), b + mix(r, o) * k(w)) for (a, b), (o, w) in zip(out, M)]
+        if n in OPEN_FIGURES: out = [(a + mix(OPEN_FIGURES[n][0], o), b + mix(OPEN_FIGURES[n][1], o)) for (a, b), (o, w) in zip(out, M)]
         return out
+    E = {n: extra(n) for n in full}; hm = font["hmtx"]
+    dl_ = lambda g, i: E[g][i][0] if g in E else 0; dr_ = lambda g, i: E[g][i][1] if g in E else 0
     for n, ms in full.items():
-        e = extra(n)
-        if not any(dl or dr for dl, dr in e): continue
-        for m, (dl, dr) in zip(ms, e):
-            m[-3, 0] += dl + dr
-            if glyf[n].isComposite():
-                for j, c in enumerate(glyf[n].components): m[j, 0] += 0 if j == 0 else dl
-            else: m[:-4, 0] += dl
+        parts = glyf[n].components if glyf[n].isComposite() else []
+        follows = any(a or b for a, b in E[n])
+        if not parts:
+            if follows:
+                for m, (dl, dr) in zip(ms, E[n]): m[-3, 0] += dl + dr; m[:-4, 0] += dl
+            continue
+        if not follows and not any(dl_(c.glyphName, i) for c in parts for i in range(len(M))): continue
+        for i, m in enumerate(ms):
+            if not follows:                              # a figure in a table, a circled figure, a sign: every part stays where it was
+                for j, c in enumerate(parts): m[j, 0] -= dl_(c.glyphName, i)
+                continue
+            want, cur, last = {}, None, None             # a letter built from parts: each part moves with the letter it belongs to, left to right
+            for j, c in enumerate(parts):
+                g = c.glyphName
+                if g in still: want[j] = want[cur] if cur is not None else 0
+                elif cur is None: want[j] = dl_(g, i); cur = last = j
+                elif c.x + getattr(glyf[g], "xMin", 0) >= parts[cur].x + getattr(glyf[parts[cur].glyphName], "xMax", 0) - 20: want[j] = want[cur] + dr_(g_ := parts[cur].glyphName, i) + dl_(g, i); cur = last = j
+                else: want[j] = want[cur]; last = j if any(a or b for a, b in E.get(g, [])) else last      # a letter joined to it, as e in œ, keeps its own right side
+                m[j, 0] += want[j] - dl_(g, i)
+            m[-3, 0] += want[last] + dr_(parts[last].glyphName, i)
     for n, ms in full.items():
         for m, (o, w) in zip(ms, M):
             k = 1 - (1 - BLACK) * max(0, w); d = round(mix(LETTERS, o) * k * (LESS if lead(n) in DIAGONALS else 1) + (mix(WORDS, o) * k + mix(BLACK_WORDS, o) * max(0, w) if n in words else 0)); m[-3, 0] += d
@@ -466,7 +484,7 @@ def spacing(font):
             st = getattr(st, "ExtSubTable", st)
             for g, rec in zip(st.BaseCoverage.glyphs, st.BaseArray.BaseRecord) if st.__class__.__name__ == "MarkBasePos" else []:
                 for an in rec.BaseAnchor:
-                    if an and g not in still: an.XCoordinate += round(LETTERS[0] * (LESS if lead(g) in DIAGONALS else 1) / 2) + round(extra(g)[0][0])
+                    if an and g not in still: an.XCoordinate += round(LETTERS[0] * (LESS if lead(g) in DIAGONALS else 1) / 2) + round(E[g][0][0] if g in E else 0)
 
 def even_weights(font):
     wght = font["avar"].segments["wght"]
@@ -562,7 +580,7 @@ def crossbars(font):
         return
 
 # Pairs that would touch, most of them Greek and Cyrillic, and how much further apart they are here.
-OPEN = {"rł": 45, "ły": 50, "łv": 50, "łw": 55, "r“": 45, "r‘": 45, "ЇЇ": 265, "Її": 115, "ЇУ": 50, "УЇ": 70, "Уї": 70, "ХЇ": 50, "Хї": 60, "КЇ": 40, "ЖЇ": 40, "Жї": 40, "дј": 95, "Дј": 70, "Τζ": 60, "Γζ": 60, "Τξ": 40, "Γξ": 40, "ζϊ": 130, "Ζϊ": 90, "Εϊ": 90, "Σϊ": 90, "Ξϊ": 90, "ξϊ": 70}
+OPEN = {"ł9": 30, "rł": 45, "ły": 50, "łv": 50, "łw": 55, "r“": 45, "r‘": 45, "ЇЇ": 265, "Її": 115, "ЇУ": 50, "УЇ": 70, "Уї": 70, "ХЇ": 50, "Хї": 60, "КЇ": 40, "ЖЇ": 40, "Жї": 40, "дј": 95, "Дј": 70, "Τζ": 60, "Γζ": 60, "Τξ": 40, "Γξ": 40, "ζϊ": 130, "Ζϊ": 90, "Εϊ": 90, "Σϊ": 90, "Ξϊ": 90, "ξϊ": 70}
 def open_pairs(font):
     """Give single pairs more room than the group of letters they are kerned with."""
     gp = font["GPOS"].table; cm = font.getBestCmap(); first = font.getReverseGlyphMap(); new = {}
@@ -595,7 +613,7 @@ for _c in "abcdeghijlmnopqsu": CLOSER.update({_c + "f": -26})                   
 for _c in ("tt", "ft", "tf", "ff", "rt", "rf"): CLOSER.pop(_c, None)
 for _c in "VWY\\": CLOSER["f" + _c] = 24               # headlines sit closer, so the arm of f keeps clear of V, W, Y and \\
 APART = {"tf": 75, "ff": 65, "tt": 45, "ft": 35,
-         "(j": 45, "[j": 20, "{j": 20, "jj": 18, "vv": 16, "vw": 16, "vy": 24, "wv": 12, "ww": 28, "wy": 20, "yv": 18, "yw": 18, "yy": 26, "kw": 18, "kx": 28, "xx": 14, "]j": 12, "kt": 8, "kf": 8, "t‘": 15, "t“": 15, "tł": 15, "Qj": 25, "Dł": 10, "Oł": 10, "Qł": 10, "O–": 10, "O—": 10, "Q–": 10, "Q—": 10}         # Black only, and Bold by about half: crossbars side by side move apart as they get heavier, or they run into each other
+         "(j": 45, "[j": 20, "{j": 20, "jj": 18, "vv": 16, "vw": 16, "vy": 24, "wv": 12, "ww": 28, "wy": 20, "yv": 18, "yw": 18, "yy": 26, "kw": 18, "kx": 28, "xx": 14, "]j": 12, "kt": 8, "kf": 8, "t‘": 15, "t“": 15, "tł": 15, "Qj": 25, "Dł": 10, "Oł": 10, "Qł": 10, "O–": 10, "O—": 10, "Q–": 10, "Q—": 10, "6–": 30, "6—": 30, "–6": 30, "—6": 30, "k9": 35, "y9": 15, "v9": 15, "w9": 10, "6#": 10, "#9": 10, "97": 10}         # Black only, and Bold by about half: crossbars side by side move apart as they get heavier, or they run into each other
 def closer(font):
     """Bring letters nearer to t, f and r in headlines. The change grows with the size of the type, and small text keeps its space."""
     if not CLOSER: return
