@@ -1,14 +1,15 @@
 """Ollama: Inter 4.1, drawn friendlier.
 
-Weights, capital height, the x-height of text and level or upright stroke ends are Inter's, and corners stay sharp. What changes:
+Weights, capital height and level or upright stroke ends are Inter's, and corners stay sharp. What changes:
 
   1. Curved ends. In text Inter bends the ends of t, f, r and y; in headlines it flattens and shortens them. Here they bend,
      a little more than in Inter's text, at every size, and j joins them. In headlines the arm of r and the tail of t get shorter,
      though not as short as Inter's.
-  2. Wider letters in text, by 1 to 2%, t and r by 10% or more. In headlines the lowercase is 3.5% lower than Inter's at about the
-     same width, which keeps its letters round and gives capitals and ascenders more presence; t and r stay wider. Strokes there
-     are a touch lighter to match. Headlines tighten as they grow, to about Inter's space between letters. Word spaces are a
-     little narrower than Inter's, but stand out from the space between letters by the same amount at every size and weight.
+  2. A lower lowercase: 2.5% lower than Inter's in small text and 3.5% in headlines. In text the letters narrow with it, and lines
+     run about 3% shorter than Inter's; in headlines they keep about Inter's width, which keeps them round and gives capitals and
+     ascenders more presence. t and r stay wider at every size. Strokes there are a touch lighter to match. Headlines tighten as
+     they grow, to about Inter's space between letters. Word spaces are a little narrower than Inter's, but stand out from the
+     space between letters by about the same amount at every size and weight.
   3. Taller ascenders. b, d, f, h, k and l stand 4% above the capitals, which tells l from I.
   4. The bowl of a meets the stem closer to level.
   5. Inter's alternates as the default: the open 6 and 9, and round commas and quotes. The features that turn them on in Inter
@@ -16,7 +17,7 @@ Weights, capital height, the x-height of text and level or upright stroke ends a
      Outside tables the open 6 and 9 sit a little closer, since their open ends leave more white beside them. The zeros of % are
      as round as the letters, the euro is C with two bars, and the pound ends like C and stands on a flat foot.
   6. Rounder curves. Inter's bowls are slightly square. Here they move about 60% of the way to an ellipse, figures and the insides half as far.
-  7. Text sits a little closer: letters lose 5 font units on each side below headline size, which reads like the other friendly
+  7. Text sits a little closer: letters lose 7 font units on each side below headline size, which reads like the other friendly
      grotesks and holds long paragraphs together better. Headlines lose 2.
   8. Greek and Cyrillic, drawn like the Latin: the same curves, widths and endings.
   9. Sturdier text. At text sizes strokes are about 4% heavier than Inter's and words a little closer. Medium is stronger too, and the weights
@@ -58,15 +59,15 @@ FIT = {**{c: (((-12, -3), (0, 0)), "fade") for c in "cdegq"}, "o": (((-12, -3), 
        "C": (((-14, -11), (0, 0)), "all"), "G": (((-14, -11), (0, 0)), "all"), "O": (((-14, -11), (-11, -12)), "all"), "Q": (((-14, -11), (-11, -12)), "all"), "D": (((0, -10), (-11, -12)), "all")}
 OPEN_FIGURES = {"six": ((-22, -24), (-30, -30)), "nine": ((-26, -25), (-14, -15))}     # the open 6 and 9 had the spacing of the closed forms; half their extra white comes off
 # space taken from each side, (text, headline): rounder bowls leave more white beside them, and so does the shoulder of an arch. Lowercase rounds fade out by Black, where they already fit.
-X_HEIGHT = (1118, 1019)                                  # Inter: 1118, 1056
-NARROWER, CAPS, WIDE_CAPS = .95, .98, .965               # headlines only: how much of the widths above the lowercase, the capitals, and O Q C G D W keep
-LETTERS = (-10, -4)                                      # added to each letter's width, half on each side; text is a little tighter than Inter
+X_HEIGHT = (1090, 1019)                                  # Inter: 1118, 1056
+NARROWER, CAPS, WIDE_CAPS = (.965, .95), (.985, .98), (.975, .965)      # how much of the widths above the lowercase, the capitals, and O Q C G D W keep; figures keep .985 in text
+LETTERS = (-14, -4)                                      # added to each letter's width, half on each side; text is a little tighter than Inter
 DIAGONALS, LESS = set("vwxyzkAVWXYKj&"), .3              # letters that sit close already take this much of it
-WORDS = (-20, -14)                                       # added to the word space, on top of that: in text it is .49 of the x-height, so words stand apart as clearly in text as in headlines
+WORDS = (-34, -14)                                       # added to the word space, on top of that: in text it is .49 of the x-height, so words stand apart as clearly in text as in headlines
 AFTER = {"period", "comma", "semicolon", "colon", "exclam", "question"}, 40      # more space after these in heavy headlines, all of it at Black, or one sentence runs into the next
 LIGHT_WORDS = (20, 20)                                   # more as the weight goes to Thin, whose letters sit further apart
 BLACK_WORDS = (52, 37)                                   # given back to the word space as the weight reaches Black, or words run together, after a comma above all
-STURDY = .045                                            # Regular at text sizes, on the way from Inter's Regular (0) to its Black (1); a stroke is .169 of the x-height
+STURDY = .02                                             # Regular at text sizes, on the way from Inter's Regular (0) to its Black (1); a stroke is .169 of the x-height
 BLACK = .55                                              # how much of that is left at Black, whose spaces are already narrow
 TEXT_SHAPE = .2                                          # how far t, f, r, y and j move from Inter's text shape to its headline shape
 BEND, LONGER = .15, 8                                    # how far their ends rise, as a share of their length, and how much further they reach
@@ -111,8 +112,8 @@ class Pen:
 
     def width(self, name):
         key = KIN.get(name) or FLAT.get(name, name.split(".")[0])
-        keep = 1 if name in self.figures else NARROWER if name in self.low else WIDE_CAPS if key in {*"OQCGDW"} else CAPS
-        return mix(WIDE.get(key) or (FIGURES if name in self.figures else LOWER if name in self.low else UPPER), self.o) * mix((1, keep), self.o)
+        keep = (.985, 1) if name in self.figures else NARROWER if name in self.low else WIDE_CAPS if key in {*"OQCGDW"} else CAPS
+        return mix(WIDE.get(key) or (FIGURES if name in self.figures else LOWER if name in self.low else UPPER), self.o) * mix(keep, self.o)
 
     def read(self, name, kx=1.0, ky=1.0, o=None):
         """Inter's points at opsz o, widened by kx, with the strokes of the size being drawn."""
@@ -644,7 +645,7 @@ def lower_accents(font):
                     was = store.VarData[an.YDeviceTable.StartSize]; row = [0] * len(regions)
                     for r, v in zip(was.VarRegionIndex, was.Item[an.YDeviceTable.EndSize]): row[r] = v
                     if abs(row[large] - (1056 - 1118)) > 4: continue      # not on the x-height
-                    row[large] += X_HEIGHT[1] - 1056; key = tuple(row)
+                    an.YCoordinate += X_HEIGHT[0] - 1118; row[large] += X_HEIGHT[1] - 1056 - (X_HEIGHT[0] - 1118); key = tuple(row)
                     if key not in rows: rows[key] = len(data.Item); data.Item.append(row)
                     d = an.YDeviceTable = otTables.Device(); d.StartSize, d.EndSize, d.DeltaFormat = outer, rows[key], 0x8000
     if data.Item: data.ItemCount = len(data.Item); data.NumShorts = data.VarRegionCount; store.VarData.append(data); store.VarDataCount = len(store.VarData)
@@ -733,12 +734,12 @@ CLOSER.update(dict.fromkeys(("kx", "wt", "wf", "vt", "vf", "Ax", "xA", "AX", "XA
 CLOSER.update({"\\j": 55, "\\y": 20, "’#": 20, "”#": 20, "’7": 22, "”7": 22, "#t": 35, "#f": 30})      # signs and quotes that would touch the next letter
 for _c in "VWY\\": CLOSER["f" + _c] = 24               # headlines sit closer, so the arm of f keeps clear of V, W, Y and \\
 THIN = {"tf": 45, "ff": 35, "tt": 15, "fV": 16, "fW": 18, "fX": 14, "#t": 25, "#f": 22, "f\\": 25}                    # Thin only, whose letters are drawn closer to their crossbars
-APART = {"tf": 75, "ff": 65, "tt": 45, "ft": 35, "(j": 45, "[j": 74, "{j": 74, "jj": 42, "vv": 21, "vw": 28, "vy": 24, "wv": 22, "ww": 28, "wy": 20,
-         "yv": 25, "yw": 32, "yy": 26, "kw": 40, "kx": 28, "xx": 24, "]j": 12, "kt": 21, "kf": 21, "t‘": 15, "t“": 15, "tł": 15, "Qj": 71, "Dł": 10,
+APART = {"tf": 75, "ff": 65, "tt": 45, "ft": 35, "(j": 45, "[j": 74, "{j": 74, "jj": 42, "vv": 21, "vw": 28, "vy": 24, "wv": 22, "ww": 34, "wy": 20,
+         "yv": 25, "yw": 32, "yy": 26, "kw": 44, "kx": 28, "xx": 24, "]j": 12, "kt": 29, "kf": 29, "t‘": 15, "t“": 15, "tł": 15, "Qj": 71, "Dł": 10,
          "Oł": 10, "Qł": 10, "O–": 10, "O—": 10, "Q–": 10, "Q—": 10, "6–": 30, "6—": 30, "–6": 30, "—6": 30, "k9": 35, "y9": 15, "v9": 15, "w9": 10,
          "6#": 10, "#9": 10, "97": 10, "T7": 80, "Q/": 32, "fT": 29, "f7": 29, "FJ": 27, "k1": 21, "ky": 18, "QX": 48, "QA": 12, "&x": 40, "&A": 35, "&X": 33, ",j": 25, ";j": 25, "’#": 92, "”#": 92, "’7": 40, "”7": 40, "\\j": 75, "\\y": 25, "#t": 12, "#f": 10, "f\\": 15, "Tt": 17, "YW": 17, "xw": 17,
          "kA": 13, "kX": 13, "qj": 13, "WV": 11, "WY": 11, "VW": 11, "VY": 11, "YV": 11, "YY": 11, "VV": 11, "WW": 11, "xv": 10, "xy": 10, "XX": 9,
-         "wf": 8, "wt": 8, "KA": 7, "KX": 7, "D–": 6, "kv": 4}         # Black only, and Bold by about half: crossbars side by side move apart as they get heavier, or they run into each other
+         "wf": 20, "wt": 20, "#w": 12, "KA": 7, "KX": 7, "D–": 6, "kv": 4}         # Black only, and Bold by about half: crossbars side by side move apart as they get heavier, or they run into each other
 def closer(font):
     """Bring letters nearer to t, f and r in headlines. The change grows with the size of the type, and small text keeps its space."""
     if not CLOSER: return
@@ -793,4 +794,4 @@ def finish(font, family):
     for rec in font["GSUB"].table.FeatureList.FeatureRecord:
         about = rec.Feature.FeatureParams
         if rec.FeatureTag in RENAMED and about: font["name"].setName(RENAMED[rec.FeatureTag], getattr(about, "UINameID", None) or about.FeatUILabelNameID, 3, 1, 0x409)
-    inter.close(font)
+    font["OS/2"].sxHeight = X_HEIGHT[0]; inter.close(font)

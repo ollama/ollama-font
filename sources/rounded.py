@@ -151,7 +151,7 @@ def pair(segs, corners, turns, stem):
     for k in range(K):
         i, j = corners[k], corners[(k + 1) % K]
         if K > 1 and (i + 1) % len(segs) == j and segs[i][1] is None and turns[k] * turns[(k + 1) % K] > 0 and length(segs[i]) < END * stem \
-           and math.radians(105) < abs(turns[k] + turns[(k + 1) % K]) < math.radians(240): out.append((length(segs[i]), k))
+           and math.radians(109) < abs(turns[k] + turns[(k + 1) % K]) < math.radians(240): out.append((length(segs[i]), k))
     return out
 
 def plan(contours, stem):
