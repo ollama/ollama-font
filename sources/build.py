@@ -11,7 +11,7 @@ from fontTools.varLib.instancer import OverlapMode, instantiateVariableFont
 import italic, mono, ollama, rounded
 HERE = pathlib.Path(__file__).parent; FONTS = HERE.parent / "fonts"
 WEIGHTS = {100: "Thin", 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black"}
-SIZE = 20                      # the optical size of the static files, between text (14) and headlines (32)
+SIZES = {"": 16, " Display": 32}      # static files cannot change with size as the variable ones do, so there is one cut for text and one for headlines; Ollama Mono has only text
 
 # For websites each font is cut into files by script, and a page downloads only the ones its text needs.
 # Latin keeps Central European and Vietnamese with it, since letters in different files cannot be spaced against each other.
@@ -49,14 +49,15 @@ def web(source, name, family, leaning):
         css.append(f'@font-face {{\n  font-family: "{family}";\n  src: url("{file}") format("woff2");\n  font-weight: 100 900;{chr(10) + "  font-style: italic;" if leaning else ""}\n  font-display: swap;\n  unicode-range: {ranges(groups[part])};\n}}\n')
     return css
 
-def static(path, family, weight, style, leaning):
+def static(path, family, weight, style, leaning, size):
     """One weight as a font of its own, named so that older apps list it too."""
-    font = TTFont(path, recalcTimestamp=False); at = {"opsz": SIZE, "wght": weight}; font = instantiateVariableFont(font, {a.axisTag: at[a.axisTag] for a in font["fvar"].axes}, overlap=OverlapMode.REMOVE); nm = font["name"]; plain = style in ("Regular", "Bold")
+    font = TTFont(path, recalcTimestamp=False); at = {"opsz": size, "wght": weight}; font = instantiateVariableFont(font, {a.axisTag: at[a.axisTag] for a in font["fvar"].axes}, overlap=OverlapMode.REMOVE); nm = font["name"]; plain = style in ("Regular", "Bold")
     for t in ("STAT", "avar"):
         if t in font: del font[t]
     for i in (16, 17, 25): nm.removeNames(nameID=i)
     full = style if not leaning else "Italic" if style == "Regular" else f"{style} Italic"; ps = f"{family.replace(' ', '')}-{full.replace(' ', '')}"
-    own = {1: family if plain else f"{family} {style}", 2: full if plain else "Italic" if leaning else "Regular", 3: f"{ps}-{font['head'].fontRevision:.3f}", 4: family if full == "Regular" else f"{family} {full}", 6: ps}
+    listed = f"{family} {style}"; listed = listed if len(listed) < 32 else listed.replace("Extra", "X")      # older Windows apps skip a family name over 31 characters
+    own = {1: family if plain else listed, 2: full if plain else "Italic" if leaning else "Regular", 3: f"{ps}-{font['head'].fontRevision:.3f}", 4: family if full == "Regular" else f"{family} {full}", 6: ps}
     for i, v in {**own, **({} if plain else {16: family, 17: full})}.items(): nm.removeNames(nameID=i); nm.setName(v, i, 3, 1, 0x409)
     bold = style == "Bold"; font["OS/2"].usWeightClass = weight; font["OS/2"].recalcAvgCharWidth(font); font["head"].macStyle = bold | leaning << 1
     font["OS/2"].fsSelection = font["OS/2"].fsSelection & ~0b1100001 | bold << 5 | leaning | (not bold and not leaning) << 6
@@ -72,7 +73,7 @@ if __name__ == "__main__":
         name = family.replace(" ", ""); slanted = path.with_name(f"{name}-Italic-Variable.ttf"); (mono.lean(TTFont(path, recalcTimestamp=False), sharp) if path == grid else italic.build(path, family)).save(slanted); print(slanted.name)
         sources += [(path, name, family, False), (slanted, name, family, True)]
     with ProcessPoolExecutor() as pool:                  # the web and static files, all at once
-        sheets = pool.map(web_files, sources); fonts = list(pool.map(static_file, [(p, f, w, s, l) for p, _, f, l in sources for w, s in WEIGHTS.items()]))
+        sheets = pool.map(web_files, sources); fonts = list(pool.map(static_file, [(p, f + cut, w, s, l, size) for p, _, f, l in sources for cut, size in SIZES.items() if not cut or f != "Ollama Mono" for w, s in WEIGHTS.items()]))
         css += [c for sheet in sheets for c in sheet]
     print(len(sources) * 6, "web files and", len(fonts), "static files")
     (FONTS / "web" / "ollama.css").write_text("\n".join(css))

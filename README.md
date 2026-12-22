@@ -6,7 +6,7 @@ The typefaces of [Ollama](https://ollama.com).
 
 ## Install
 
-[Download the fonts](https://github.com/ollama/ollama-font/archive/refs/heads/main.zip) and install the files in `fonts/static`.
+[Download the fonts](https://github.com/ollama/ollama-font/archive/refs/heads/main.zip) and install the files in `fonts/static`. Use Ollama Display and Ollama Rounded Display for headlines.
 
 For a website, copy `fonts/web` and load `ollama.css`. Each page downloads only the scripts its text uses:
 
