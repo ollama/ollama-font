@@ -329,6 +329,12 @@ def tailed(shapes, name):
         out.append([*shape[:k], walk(tail, j, n, p, q) + walk(letter, m, i, q, p), *shape[k + 1:-1]])
     return out
 
+def tucked(shape):
+    """The curl at the foot of £, drawn in from the left until it no longer pokes out past the round end of the foot."""
+    curl, foot = shape[0], np.vstack([a for a, _, _ in shape[1]]); left, high = foot.min(0)[0], np.ptp(foot[:, 1]); at = curl[3][0]      # where it meets the left side of the stem
+    k = max(at[0] - left - high / 2, 25) / (at[0] - left)
+    move = lambda q: q if q is None or q[0] >= at[0] or q[1] >= at[1] else np.array([at[0] - (at[0] - q[0]) * k, q[1]]); return [[tuple(map(move, s)) for s in curl], *shape[1:]]
+
 def traced(shapes, first, name):
     """The same join, worked out once and repeated at every master: each point of the joined outline is a point of one stroke, or the place where two straight edges cross."""
     flat = lambda shape: [s for c in shape for s in c]; base = flat(shapes[0]); every = [flat(s) for s in shapes]
@@ -357,6 +363,7 @@ def draw(job):
     shapes = [[explicit(list(m[a:b]), flags[a:b]) for a, b in zip(ends, ends[1:])] for m in ms]; unfold(shapes)
     if name in MERGE: shapes = merged(shapes, name)
     if name in TAILS: shapes = tailed(shapes, name)
+    if name == "sterling": shapes = [tucked(s) for s in shapes]
     found = plan(shapes[0], stems[0])
     if not any(f[0] for f in found): return None
     drawn = [rounded([sh[c] for sh in shapes], f, stems, name) for c, f in enumerate(found)]       # by contour, then master

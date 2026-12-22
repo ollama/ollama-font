@@ -13,7 +13,8 @@ Weights, capital height, the x-height of text and level or upright stroke ends a
   4. The bowl of a meets the stem closer to level.
   5. Inter's alternates as the default: the open 6 and 9, and round commas and quotes. The features that turn them on in Inter
      (cv03, cv04, ss03) turn them off here. The 1 in tables has no foot, and figures in tables sit closer together.
-     Outside tables the open 6 and 9 sit a little closer, since their open ends leave more white beside them.
+     Outside tables the open 6 and 9 sit a little closer, since their open ends leave more white beside them. The zeros of % are
+     as round as the letters, the euro is C with two bars, and the pound ends like C and stands on a flat foot.
   6. Rounder curves. Inter's bowls are slightly square. Here they move about 60% of the way to an ellipse, figures and the insides half as far.
   7. Text sits a little closer: letters lose 5 font units on each side below headline size, which reads like the other friendly
      grotesks and holds long paragraphs together better. Headlines lose 2.
@@ -83,7 +84,7 @@ KIN.update({"uni0254": "c", "uni0186": "C", "eturn": "e", "uni018F": "O", "uni02
 ROUNDER = .62                                            # how far a bowl moves from Inter's curve toward an ellipse
 FIRM = .5                                                # how much of that the inside of a bowl takes; under 1, counters stay a little squarer than the outside, or the letter looks inflated
 PIECES = 4                                               # how many curves draw a quarter of a bowl; with two, the bend comes and goes, and O looks flat on the diagonals
-BOWLS = {*"oceOQCGDbdpqgnmhuRPBSsa", "oslash", "Oslash", "ohorn", "Ohorn", "uhorn", "oe", "OE", "ae", "eth", "thorn", "Thorn", "Eth", "dcroat", "Dcroat", "hbar", "eng", *FLAT}
+BOWLS = {*"oceOQCGDbdpqgnmhuRPBSsa", "oslash", "Oslash", "ohorn", "Ohorn", "uhorn", "oe", "OE", "ae", "eth", "thorn", "Thorn", "Eth", "dcroat", "Dcroat", "hbar", "eng", "Euro", "sterling", *FLAT}
 BOWLS_FIGURES = {"zero", "two", "three", "five", "six", "eight", "nine"}        # half as far, or a narrow 0 comes to a point
 DOTS = COMMAS = 1                                        # their size next to Inter's
 CROSSBARS = {("f", "f"): 81, ("f", "t"): 81, ("t", "f"): 26, ("t", "t"): 48, ("parenleft", "j"): 30}       # kerning added where strokes would meet, round ends included
@@ -192,7 +193,7 @@ DRAW = {"iota": draw_iota, "tau": draw_tau, "t": draw_t, "tbar": lambda pen, nam
 WEIGHTS = {.2: .243, .4: .42, .6: .61, .8: .8}           # where Medium, SemiBold, Bold and ExtraBold sit between Regular (0) and Black (1), so that each step looks as large as the last; Inter has .18, .36, .54 and .76
 OPEN_SHAPES = .85                                        # how far c, e and s in headlines go toward the openness they have in small text; 0 leaves every end level
 SOFT = ("c", "e", "s", "ae", "eturn", "eogonek", "uni0454", "uni044D", "uni0437", "uni04BD")
-CUT_LOW, CUT_CAP = ("a", "aogonek", "g"), ("C", "G", "G.1", "S", "two", "three", "three.1", "five", "question", "questiondown", "ampersand", "dollar", "cent", "uni042D", "uni0404", "uni04BC")
+CUT_LOW, CUT_CAP = ("a", "aogonek", "g"), ("C", "G", "G.1", "S", "two", "three", "three.1", "five", "question", "questiondown", "ampersand", "dollar", "cent", "uni042D", "uni0404", "uni04BC", "sterling")
 LEAN = (15, 10)                                          # how the level ends of other letters lean to match, in degrees: lowercase in headlines, capitals and figures
 IN_SMALL = {"a": 18, "aogonek": 18, "g": 33}              # what Inter gives them in text
 
@@ -232,7 +233,7 @@ def headline_width(pen, n):
 
 def open_ends(font, pens):
     """The letters as they are drawn, with their ends opened."""
-    draw = dict(DRAW)
+    DRAW["sterling"] = draw_sterling; draw = dict(DRAW); draw.update({"percent": draw_percent, "perthousand": draw_percent})
     if SIDES: draw.update({n: closer_sides(draw[n]) for n in ("t", "tbar", "f", "r", "f.1", "f.i", "f.i.1")})
     plain = lambda pen, n: pen.keep(n, pen.lower(n) if n in pen.low else pen.upper(n)); have = set(font.getGlyphOrder())
     if not OPEN_SHAPES: return draw
@@ -244,6 +245,14 @@ def open_ends(font, pens):
         def cut(pen, n, base=base, found=found, small=small, large=large):
             shapes, adv = base(pen, n); return [leaning(*c, small + (large - small) * pen.o, f) if f else c for c, f in zip(shapes, found)], adv
         draw[n] = cut
+    c_ends = level_ends("C", *pens[3].keep("C", pens[3].upper("C"))[0][0])
+    def draw_euro(pen, name):                            # C, narrower, with two bars
+        shapes, adv = pen.keep(name, pen.upper(name)); k = max(range(len(shapes)), key=lambda i: len(shapes[i][0])); arc = np.array(shapes[k][0]); kx = pen.width("C")
+        for _ in range(4): p = pen.upper("C", kx=kx); kx *= np.ptp(arc[:, 0]) * 1.13 / np.ptp(p[:-4, 0])
+        c = leaning(*pen.keep("C", pen.upper("C", kx=kx))[0][0], LEAN[1], c_ends); move = P(arc[:, 0].min() - min(q[0] for q in c[0]), 0)
+        def bar(x): xs = np.array(x[0])[:, 0]; end = arc[:, 0].min() + .68 * np.ptp(arc[:, 0]); far = xs.max(); return contour([q + P(end - far, 0) if q[0] > xs.mean() else q for q in x[0]], x[1])
+        return [contour([q + move for q in c[0]], c[1]) if i == k else bar(x) for i, x in enumerate(shapes)], adv + .13 * np.ptp(arc[:, 0]) - 30
+    draw["Euro"] = draw_euro
     return draw
 
 # ---- Curves and dots -------------------------------------------------------------------------------------------------
@@ -314,6 +323,21 @@ def straight(masters):
                         way = np.sign(inter.cross(B - A, line[1] - A)) * np.sign(B[0] - A[0]); B = pts[b] = B + P(0, way * lost / abs(B[0] - A[0]))
                     for r, t in zip(run, along): pts[r] = A + (B - A) * t
     return masters
+
+def oval(c, k=.565):
+    """A ring's outline as an oval of the same size, as round as the letters."""
+    p = np.array(c[0], float); lo, hi = p.min(0), p.max(0); mx, my = (lo + hi) / 2; nxt = np.roll(p, -1, 0); turn = (p[:, 0] * nxt[:, 1] - nxt[:, 0] * p[:, 1]).sum() > 0
+    stops = [P(hi[0], my), P(mx, hi[1]), P(lo[0], my), P(mx, lo[1])]; stops = stops if turn else stops[::-1]; out = []
+    for i, a in enumerate(stops):
+        b = stops[(i + 1) % 4]; corner = P(b[0], a[1]) if a[1] in (lo[1], hi[1]) else P(a[0], b[1]); out += [(a, True)] + [(q, False) for q in pieces(a, a + (corner - a) * k, b + (corner - b) * k, b)]
+    return contour(*zip(*out))
+
+def draw_percent(pen, name):
+    shapes, adv = pen.keep(name, pen.upper(name)); return [c if all(c[1]) else oval(c) for c in shapes], adv
+
+def draw_sterling(pen, name):
+    shapes, adv = pen.keep(name, pen.upper(name)); foot = np.array(shapes[1][0]); lo, hi = foot.min(0), foot.max(0); top = foot[1][1]
+    return [shapes[0], contour([P(lo[0], 0), P(lo[0], top), P(hi[0], top), P(hi[0], 0)], [True] * 4), shapes[2]], adv
 
 def pieces(a, b, c, d):
     """The control points of a run of quadratics that follow a cubic closely. The points between them are implied, so the run stays smooth."""
