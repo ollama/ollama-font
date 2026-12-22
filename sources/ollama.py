@@ -186,7 +186,9 @@ draw_j = ending(range(0, 6), 6, 9, range(10, 13), edge=7, up=1, way=-1, ready=ro
 def draw_a(pen, name):
     p = pen.lower(name); top, low = p[9].copy(), p[50].copy()
     for run, at, join in (((10, 11, 12, 13), top, p[13, 0]), ((49, 48, 47, 46, 45), low, p[45, 0])):
-        for i in run: p[i, 1] += (at[1] + 26 * (p[i, 0] - at[0]) / (join - at[0]) - p[i, 1]) * LEVEL
+        move = {i: (at[1] + 26 * (p[i, 0] - at[0]) / (join - at[0]) - p[i, 1]) * LEVEL for i in run}
+        if run[0] == 10: move[12] = move[13] = move[11]      # the curve into the stem keeps its height, or it closes to a pinch
+        for i in run: p[i, 1] += move[i]
     return pen.keep(name, p)
 
 def draw_one(pen, name):
