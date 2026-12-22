@@ -680,7 +680,7 @@ def crossbars(font):
         return
 
 # Pairs that would touch, most of them Greek and Cyrillic, and how much further apart they are here.
-OPEN = {"ł9": 30, "rł": 45, "ły": 50, "łv": 50, "łw": 55, "r“": 45, "r‘": 45, "ЇЇ": 265, "Її": 115, "ЇУ": 50, "УЇ": 70, "Уї": 70, "ХЇ": 50, "Хї": 60, "КЇ": 40, "ЖЇ": 40, "Жї": 40, "дј": 95, "Дј": 70, "Τζ": 60, "Γζ": 60, "Τξ": 40, "Γξ": 40, "ζϊ": 130, "Ζϊ": 90, "Εϊ": 90, "Σϊ": 90, "Ξϊ": 90, "ξϊ": 70}
+OPEN = {"ł9": 30, "T7": 40, "\\j": 14, "rł": 45, "ły": 50, "łv": 50, "łw": 55, "r“": 45, "r‘": 45, "ЇЇ": 265, "Її": 115, "ЇУ": 50, "УЇ": 70, "Уї": 70, "ХЇ": 50, "Хї": 60, "КЇ": 40, "ЖЇ": 40, "Жї": 40, "дј": 95, "Дј": 70, "Τζ": 60, "Γζ": 60, "Τξ": 40, "Γξ": 40, "ζϊ": 130, "Ζϊ": 90, "Εϊ": 90, "Σϊ": 90, "Ξϊ": 90, "ξϊ": 70}
 def open_pairs(font):
     """Give single pairs more room than the group of letters they are kerned with."""
     gp = font["GPOS"].table; cm = font.getBestCmap(); first = font.getReverseGlyphMap(); new = {}
@@ -708,17 +708,25 @@ CLOSER = {}                                              # headlines only: how m
 for _c in "acdegoqs": CLOSER.update({"f" + _c: -33, "t" + _c: -14, "r" + _c: -12})     # the arm of f, r and the bar of t reach right, over an open space
 for _c in "bhkmnpru": CLOSER.update({"f" + _c: -30, "t" + _c: -8, "r" + _c: -7})
 for _c in "ijl": CLOSER.update({"t" + _c: -5, "r" + _c: -5})
-for _c in "vwy": CLOSER.update({"r" + _c: 10})                                         # the point of v, w and y would meet the end of r
+for _c in "vwy": CLOSER.update({"r" + _c: 20, "t" + _c: 10})                          # the point of v, w and y would meet the end of r
 for _c in "abcdeghijlmnopqsu": CLOSER.update({_c + "f": -26})                          # nothing before t: its left side is Inter's
 for _c in ("tt", "ft", "tf", "ff", "rt", "rf"): CLOSER.pop(_c, None)
+CLOSER.update({"tt": 68, "tf": 50, "ft": 25, "ff": 15, "fT": 25, "f7": 25, "T7": 130})   # two bars side by side keep about 40% of a stem between them
+CLOSER.update(dict.fromkeys(("kx", "wt", "wf", "vt", "vf", "Ax", "xA", "AX", "XA", "Xx", "xX", "Kx", "kX", "kA", "kt", "kf", "kw", "kv"), 14))      # and points beside points
+CLOSER.update({"\\j": 55, "\\y": 20, "’#": 20, "”#": 20, "’7": 22, "”7": 22, "#t": 35, "#f": 30})      # signs and quotes that would touch the next letter
 for _c in "VWY\\": CLOSER["f" + _c] = 24               # headlines sit closer, so the arm of f keeps clear of V, W, Y and \\
-APART = {"tf": 75, "ff": 65, "tt": 45, "ft": 35,
-         "(j": 45, "[j": 20, "{j": 20, "jj": 18, "vv": 16, "vw": 16, "vy": 24, "wv": 12, "ww": 28, "wy": 20, "yv": 18, "yw": 18, "yy": 26, "kw": 18, "kx": 28, "xx": 14, "]j": 12, "kt": 8, "kf": 8, "t‘": 15, "t“": 15, "tł": 15, "Qj": 25, "Dł": 10, "Oł": 10, "Qł": 10, "O–": 10, "O—": 10, "Q–": 10, "Q—": 10, "6–": 30, "6—": 30, "–6": 30, "—6": 30, "k9": 35, "y9": 15, "v9": 15, "w9": 10, "6#": 10, "#9": 10, "97": 10}         # Black only, and Bold by about half: crossbars side by side move apart as they get heavier, or they run into each other
+THIN = {"tf": 45, "ff": 35, "tt": 15, "fV": 16, "fW": 18, "fX": 14, "#t": 25, "#f": 22, "f\\": 25}                    # Thin only, whose letters are drawn closer to their crossbars
+APART = {"tf": 75, "ff": 65, "tt": 45, "ft": 35, "(j": 45, "[j": 74, "{j": 74, "jj": 42, "vv": 21, "vw": 28, "vy": 24, "wv": 22, "ww": 28, "wy": 20,
+         "yv": 25, "yw": 32, "yy": 26, "kw": 40, "kx": 28, "xx": 24, "]j": 12, "kt": 21, "kf": 21, "t‘": 15, "t“": 15, "tł": 15, "Qj": 71, "Dł": 10,
+         "Oł": 10, "Qł": 10, "O–": 10, "O—": 10, "Q–": 10, "Q—": 10, "6–": 30, "6—": 30, "–6": 30, "—6": 30, "k9": 35, "y9": 15, "v9": 15, "w9": 10,
+         "6#": 10, "#9": 10, "97": 10, "T7": 80, "Q/": 32, "fT": 29, "f7": 29, "FJ": 27, "k1": 21, "ky": 18, "QX": 48, "QA": 12, "&x": 40, "&A": 35, "&X": 33, ",j": 25, ";j": 25, "’#": 92, "”#": 92, "’7": 40, "”7": 40, "\\j": 75, "\\y": 25, "#t": 12, "#f": 10, "f\\": 15, "Tt": 17, "YW": 17, "xw": 17,
+         "kA": 13, "kX": 13, "qj": 13, "WV": 11, "WY": 11, "VW": 11, "VY": 11, "YV": 11, "YY": 11, "VV": 11, "WW": 11, "xv": 10, "xy": 10, "XX": 9,
+         "wf": 8, "wt": 8, "KA": 7, "KX": 7, "D–": 6, "kv": 4}         # Black only, and Bold by about half: crossbars side by side move apart as they get heavier, or they run into each other
 def closer(font):
     """Bring letters nearer to t, f and r in headlines. The change grows with the size of the type, and small text keeps its space."""
     if not CLOSER: return
     gp, gd = font["GPOS"].table, font["GDEF"].table; cm = font.getBestCmap(); ids = font.getReverseGlyphMap(); store = gd.VarStore; regions = store.VarRegionList.Region
-    peak = lambda r: tuple(a.PeakCoord for a in r.VarRegionAxis); axes = [a.axisTag for a in font["fvar"].axes]; large, heavy = (next(i for i, r in enumerate(regions) if peak(r) == tuple(1.0 if t == tag else 0.0 for t in axes)) for tag in ("opsz", "wght"))
+    peak = lambda r: tuple(a.PeakCoord for a in r.VarRegionAxis); axes = [a.axisTag for a in font["fvar"].axes]; large, heavy = (next(i for i, r in enumerate(regions) if peak(r) == tuple(1.0 if t == tag else 0.0 for t in axes)) for tag in ("opsz", "wght")); light = next(i for i, r in enumerate(regions) if peak(r) == tuple(-1.0 if t == "wght" else 0.0 for t in axes))
     index = next(i for fr in gp.FeatureList.FeatureRecord if fr.FeatureTag == "kern" for i in fr.Feature.LookupListIndex); look = gp.LookupList.Lookup[index]; subs = [getattr(st, "ExtSubTable", st) for st in look.SubTable]
     like = {}
     for u, n in cm.items():
@@ -731,12 +739,12 @@ def closer(font):
             got = [r.Value1 for r in st.PairSet[st.Coverage.glyphs.index(a)].PairValueRecord if r.SecondGlyph == b]
             if got: return got[0]
     data = otTables.VarData(); data.VarRegionIndex = list(range(len(regions))); data.VarRegionCount = len(regions); data.Item = []; rows, outer, new = {}, len(store.VarData), {}
-    for pair in {**CLOSER, **APART}:
+    for pair in {**CLOSER, **APART, **THIN}:
         for a in sorted(like.get(pair[0]) or {cm[ord(pair[0])]}):
             for b in sorted(like.get(pair[1]) or {cm[ord(pair[1])]}):
                 old = now(a, b); row = [0] * len(regions); dev = getattr(old, "XAdvDevice", None)
                 if dev: was = store.VarData[dev.StartSize]; [row.__setitem__(r, row[r] + v) for r, v in zip(was.VarRegionIndex, was.Item[dev.EndSize])]
-                row[large] += CLOSER.get(pair, 0); row[heavy] += APART.get(pair, 0); key = tuple(row)
+                row[large] += CLOSER.get(pair, 0); row[heavy] += APART.get(pair, 0); row[light] += THIN.get(pair, 0); key = tuple(row)
                 if key not in rows: rows[key] = len(data.Item); data.Item.append(list(row))
                 v = ValueRecord(); v.XAdvance = getattr(old, "XAdvance", 0) or 0; d = v.XAdvDevice = otTables.Device(); d.StartSize, d.EndSize, d.DeltaFormat = outer, rows[key], 0x8000; new.setdefault(a, {})[b] = v
     data.ItemCount = len(data.Item); data.NumShorts = data.VarRegionCount; store.VarData.append(data); store.VarDataCount = len(store.VarData)
