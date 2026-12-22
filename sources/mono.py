@@ -9,7 +9,7 @@ What carries over, and what changes to fit the grid:
   4. i, j, l, r, I and 1 get flat serifs, which fill the cell and tell them apart.
   5. Code signs are drawn for code: hyphen, equals, plus, less, greater and asterisk share one height, dots are larger, and brackets
      centre on the capitals. Zero has a slash.
-  6. Boxes, blocks and braille, which terminals draw with, are made in grid.py.
+  6. Boxes, blocks and braille, which terminals draw with, are made in grid.py. Prompts, heavy ticks and checkboxes are drawn here.
   7. Quotes and commas are slanted, and stay lighter than round ones among code. ss03 makes them round, as in Ollama.
   8. Greek and Cyrillic follow the Latin. Letters that look the same are the same, such as А and A, and each of the others takes its width
      from the Latin letter it is most like.
@@ -215,7 +215,8 @@ def signs(pen):
     for n, a, b, s in (("numbersign", .560, .590, .95), ("dollar", .495, .540, 1), ("ampersand", .545, .590, .95), ("Euro", .520, .560, 1), ("sterling", .490, .530, 1), ("yen", .520, .590, 1), ("question", .415, .470, 1),
         ("asciicircum", .400, .440, 1), ("section", .430, .470, 1), ("paragraph", .500, .540, .95), ("cent", .460, .510, 1)): out[n] = f(n, W(a, b), stroke=(s, s * .9))
     out["percent"], out["at"] = f("percent", W(.598), stroke=(.88, .92)), f("at", W(.590, .598), stroke=(.95, .92))      # drawn small to fit, so their strokes gain
-    out["endash"] = level("endash", W(.540)); out["emdash"] = level("emdash", float(CELL)); b = m("bullet", size=1.06); b[:, 1] += MID - (b[:, 1].min() + b[:, 1].max()) / 2; out["bullet"] = b
+    out["endash"] = level("endash", W(.540)); out["emdash"] = level("emdash", float(CELL))
+    for n in ("bullet", "openbullet"): b = m(n, size=1.06); b[:, 1] += MID - (b[:, 1].min() + b[:, 1].max()) / 2; out[n] = b
     for n, t in EVEN.items():                            # arrows, keys and shapes shrink evenly
         if n not in pen.src.font["glyf"].glyphs: continue
         t = min(t, CELL * .95 / np.ptp(pen.src.flat(n, w)[:, 0])); q = f(n, np.ptp(pen.src.flat(n, w)[:, 0]) * t, stroke=t ** .4, heavy=t ** .4, height=(t, None)); q[:, 1] += (MID if n in LEVEL else 745) - (q[:, 1].min() + q[:, 1].max()) / 2; out[n] = q
@@ -224,14 +225,14 @@ def signs(pen):
     quote = pen.src.flat("commaaccentright.cn", w); quote = quote - [quote[:, 0].min(), 0]; room = np.ptp(quote[:, 0]); d = f("d", CELL - 70 - room - by(w, 50, 46, 24) / EM, 0); out["dcaron"] = np.vstack([d + [30, 0], quote + [CELL - 30 - room, 0]])
     return {n: p for n, p in out.items() if p is not None}
 
-ARROWS = ("arrowleft", "arrowright", "arrowup", "arrowdown", "arrowboth", "arrowupdn", "uni2196", "uni2197", "uni2198", "uni2199", "carriagereturn")
-EVEN = {**dict.fromkeys(ARROWS, .79), "arrowboth": .62, "arrowupdn": .70, "copyright": .78, "registered": .92, "placeofinterestsign": .74, "uni2325": .80, "uni21E7": .80, "uni2303": .80, "filledbox": .74, "uni25A1": .74, "circlewhite": .74, "circleblack": .74, "dngb_check": .80, "dngb_ballotx": .80, "infinity": .68,
+ARROWS = ("arrowleft", "arrowright", "arrowup", "arrowdown", "arrowboth", "arrowupdn", "uni2196", "uni2197", "uni2198", "uni2199", "carriagereturn", "arrowdblleft", "arrowdblright")
+EVEN = {**dict.fromkeys(ARROWS, .79), "arrowboth": .62, "arrowdblboth": .62, "arrowupdn": .70, "circleplus": .62, "copyright": .78, "registered": .92, "placeofinterestsign": .74, "uni2325": .80, "uni21E7": .80, "uni2303": .80, "filledbox": .74, "uni25A1": .74, "circlewhite": .74, "circleblack": .74, "dngb_check": .80, "dngb_ballotx": .80, "infinity": .68,
         **dict.fromkeys(("diamondblack", "diamondwhite", "triagup", "triagdn", "triagrt", "uni25C0", "uni21B3", "uni21A9", "uni21AA", "uni21E4", "uni21E5", "uni23CE", "uni232B", "uni2326", "uni238B"), .80), "triagrt": .62, "uni25C0": .62}
-LEVEL = {"arrowleft", "arrowright", "arrowboth", "infinity"}
+LEVEL = {"arrowleft", "arrowright", "arrowboth", "arrowdblleft", "arrowdblright", "arrowdblboth", "infinity", "circleplus"}
 def characters(cover):
     """Every Latin letter and accent in Ollama, today's Greek and Cyrillic, its punctuation and currency, and the signs that code and terminals use."""
-    signs = [*range(0x20, 0x7F), *range(0xA0, 0xC0), 0xD7, 0xF7, *range(0x2C2, 0x2E0), 0x2116, 0x2122, *range(0x2190, 0x219A), 0x21A9, 0x21AA, 0x21B3, 0x21B5, 0x21E4, 0x21E5, 0x21E7, 0x2212, 0x221A, 0x221E, 0x2248, 0x2260, 0x2264, 0x2265,
-             0x2303, 0x2318, 0x2325, 0x2326, 0x232B, 0x238B, 0x23CE, 0x25A0, 0x25A1, 0x25B2, 0x25B6, 0x25BC, 0x25C0, 0x25C6, 0x25C7, 0x25CB, 0x25CF, 0x2713, 0x2717]
+    signs = [*range(0x20, 0x7F), *range(0xA0, 0xC0), 0xD7, 0xF7, *range(0x2C2, 0x2E0), *range(0x2002, 0x200B), 0x202F, 0x2116, 0x2122, *range(0x2190, 0x219A), 0x21A9, 0x21AA, 0x21B3, 0x21B5, 0x21D0, 0x21D2, 0x21D4, 0x21E4, 0x21E5, 0x21E7, *range(0x2150, 0x215F), 0x2202, 0x2205, 0x2206, 0x220F, 0x2211, 0x2212, 0x2215, 0x221A, 0x222B, 0x2295, 0x221E, 0x2248, 0x2260, 0x2264, 0x2265,
+             0x2303, 0x2318, 0x2325, 0x2326, 0x232B, 0x238B, 0x23CE, 0x25A0, 0x25A1, 0x25B2, 0x25B6, 0x25BC, 0x25C0, 0x25C6, 0x25C7, 0x25CB, 0x25CF, 0x25E6, 0x2713, 0x2717]
     old = [*range(0x370, 0x37E), 0x37F, *range(0x3CF, 0x400), *range(0x460, 0x48A), *range(0x1F00, 0x2000)]; signs += [0x37E, 0x384, 0x385, 0x387, 0x3D0, 0x3D1, 0x3D2, 0x3D5, 0x3D6, 0x3F0, 0x3F1, 0x3F4, 0x3F5]      # ancient Greek and Church Slavonic stay out, but the Greek letters that mathematics uses do not
     return [u for u in cover if u in signs or unicodedata.category(chr(u))[0] in "LM" and u < 0x2000 and u not in old or 0x2010 <= u <= 0x2044 and unicodedata.category(chr(u))[0] in "PS" or 0x2070 <= u <= 0x20CF]
 
@@ -246,13 +247,28 @@ def made_by_features(font):
             for v in getattr(st, "alternates", {}).values(): out |= set(v)
     return out
 
-def add_grid(font, pen):
-    """Add the characters of grid.py, each once for all weights."""
+def terminal(pen, signs):
+    """Signs that terminals show and Ollama has no drawing for: prompts, heavy ticks and crosses, checkboxes and identical to."""
+    w, c, s = pen.w, CELL / 2, pen.s; corner = lambda *pts: [(p, 1) for p in pts]
+    def line(a, b, t): a, b = np.array(a, float), np.array(b, float); u = inter.unit(b - a) * t / 2; n = np.array([-u[1], u[0]]); return corner(a - u - n, a - u + n, b + u + n, b + u - n)
+    def frame(): t, r = by(w, .022, .064, .090), e(.255); return [corner((c - r, 745 - r), (c - r, 745 + r), (c + r, 745 + r), (c + r, 745 - r)), corner((c - r + t, 745 - r + t), (c + r - t, 745 - r + t), (c + r - t, 745 + r - t), (c - r + t, 745 + r - t))]
+    p = signs["equal"]; ys = np.unique(np.round(p[:, 1])); t, apart = ys[1] - ys[0], (ys[-1] + ys[-2] - ys[0] - ys[1]) / 2; apart = max(apart * .85, t * 1.55); l, r = p[:, 0].min(), p[:, 0].max()
+    out = {0x2261: [corner((l, y - t / 2), (l, y + t / 2), (r, y + t / 2), (r, y - t / 2)) for y in (MID - apart, MID, MID + apart)]}
+    h, wide, x = e(.27), e(.25) + s * .75, s * 1.22
+    for u, k in ((0x276F, 1), (0x276E, -1)): q = [(-wide / 2, h), (-wide / 2 + x, h), (wide / 2, 0), (-wide / 2 + x, -h), (-wide / 2, -h), (wide / 2 - x, 0)][::k]; out[u] = [corner(*((c + a * k, MID + b) for a, b in q))]
+    for u, n in ((0x2714, "dngb_check"), (0x2718, "dngb_ballotx")):      # the light ones, some weights heavier
+        q = pen.src.flat(n, min(w + .55, 1.35)); like = signs[n]; q = (q - (q.min(0) + q.max(0)) / 2) * np.ptp(like[:, 0]) / np.ptp(q[:, 0]) + (like.min(0) + like.max(0)) / 2; F, E = pen.src.shape(n); out[u] = [list(zip(q[a:b + 1], F[a:b + 1])) for a, b in zip([0, *(x + 1 for x in E)], E)]
+    t = by(w, .024, .074, .100); out[0x2610] = frame(); out[0x2611] = [*frame(), line((c - e(.105), 745 - e(.010)), (c - e(.030), 745 - e(.090)), t), line((c - e(.030), 745 - e(.090)), (c + e(.115), 745 + e(.095)), t)]
+    d = e(.095); out[0x2612] = [*frame(), line((c - d, 745 - d), (c + d, 745 + d), t), line((c - d, 745 + d), (c + d, 745 - d), t)]
+    return out
+
+def add_grid(font, pens, signed):
+    """Add the characters of grid.py, each once for all weights, and those of terminal(), which have weights."""
     from fontTools.ttLib.tables._g_l_y_f import Glyph
-    low, high = font["hhea"].descent, font["hhea"].ascent; order = font.getGlyphOrder()
-    for u, shapes in grid.signs(CELL, pen.cap, MID, low, high).items():
+    low, high = font["hhea"].descent, font["hhea"].ascent; order = font.getGlyphOrder(); own = [terminal(p, s) for p, s in zip(pens, signed)]
+    for u, shapes in [*((u, [s] * 3) for u, s in grid.signs(CELL, pens[0].cap, MID, low, high).items()), *((u, [o[u] for o in own]) for u in own[0])]:
         n = f"uni{u:04X}"; order.append(n); font["glyf"].glyphs[n] = Glyph(); font["hmtx"][n] = (CELL, 0); font["gvar"].variations[n] = []
-        if shapes: inter.write_outline(font, n, [([inter.contour([p for p, _ in s], [f for _, f in s]) for s in shapes], CELL)] * 3)
+        if shapes[0]: inter.write_outline(font, n, [([inter.contour([p for p, _ in s], [f for _, f in s]) for s in one], CELL) for one in shapes])
         for t in font["cmap"].tables:
             if t.isUnicode(): t.cmap[u] = n
     font.setGlyphOrder(order); font["maxp"].numGlyphs = len(order)
@@ -289,7 +305,7 @@ def build(path):
         if own in DRAWN or n in tonos: r = [DRAWN[own](p) if own in DRAWN else beside(p, n, same(g.components[0].glyphName)) for p in pens]; made[n] = [x[0] for x in r]; shape[n] = r[0][1:]; continue
         if n in signed[0]: made[n] = [x[n] for x in signed]; shape[n] = src.shape(n); continue
         if g.isComposite() and len(g.components) > 1 and all(c.glyphName in marks for c in g.components[1:]) and g.components[0].glyphName not in marks: parts[n] = [c.glyphName for c in g.components]; continue
-        base = root if root in TABLE else names.get(letters.get(n, ""), ""); base = base if base in TABLE else {"eogonek": "e", "aogonek": "a", "uogonek": "u", "oslash": "o", "Oslash": "O", "dcroat": "d", "hbar": "h", "Eth": "D", "Dcroat": "D"}.get(root, "")
+        base = root if root in TABLE else names.get(letters.get(n, ""), ""); base = base if base in TABLE else {"eogonek": "e", "eturn": "e", "aogonek": "a", "uogonek": "u", "oslash": "o", "Oslash": "O", "dcroat": "d", "hbar": "h", "Eth": "D", "Dcroat": "D"}.get(root, "")
         like = kin.get(n) or kin.get(own) or kin.get(n.split(".")[0])
         if like: made[n] = [alike(p, n, *like) for p in pens]
         elif base: made[n] = [letter(p, n, base) for p in pens]
@@ -331,7 +347,7 @@ def build(path):
         for m in ms: m[-4:-2] = 0
         if glyf[n].numberOfContours: inter.write_deltas(font, n, ms, [], 0, glyf[n].xMin)
         font["hmtx"][n] = (0, getattr(glyf[n], "xMin", 0))
-    anchors(font, moves); default_zero(font); add_grid(font, pens[0]); title(font); finish(font); return font
+    anchors(font, moves); default_zero(font); add_grid(font, pens, signed); title(font); finish(font); return font
 
 def span(p, shape, y):
     """The first stroke a level line at y runs through."""

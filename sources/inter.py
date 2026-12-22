@@ -153,7 +153,10 @@ UNICODES = [*range(0x20, 0x7F), *range(0xA0, 0x180), 0x192, *range(0x1CD, 0x1DD)
             0x1A0, 0x1A1, 0x1AF, 0x1B0,                                                         # Vietnamese ơ and ư
             0x18F, 0x259,                                                                       # Azerbaijani ə
             0x181, 0x253, 0x18A, 0x257, 0x198, 0x199, 0x1B3, 0x1B4,                             # Hausa and Fula ɓ ɗ ƙ ƴ
-            0x190, 0x25B, 0x186, 0x254, 0x189, 0x256, 0x191, 0x194, 0x263, 0x1B2, 0x28B]       # Twi, Ewe and Lingala ɛ ɔ ɖ ƒ ɣ ʋ
+            0x190, 0x25B, 0x186, 0x254, 0x189, 0x256, 0x191, 0x194, 0x263, 0x1B2, 0x28B,       # Twi, Ewe and Lingala ɛ ɔ ɖ ƒ ɣ ʋ
+            0x19D, 0x272, 0x18E, 0x1DD, 0x196, 0x269, 0x1B1, 0x28A,                             # Bambara and Fula ɲ, Kanuri ǝ, Kabiye ɩ ʊ
+            0x1B7, 0x292, 0x1E4, 0x1E5,                                                         # Skolt Sámi ʒ ǥ
+            0x342, 0x358]                                                                       # accents typed on their own: Greek perispomeni, Taiwanese o͘
 
 def singles(font, prefix):
     gs = font["GSUB"].table

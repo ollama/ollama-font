@@ -83,11 +83,12 @@ JOINED = {f"uni{ord(c):04X}": k for k, cs in {"H": "ЦЏҢӉӍЩҶҸҊӋӅӶҾӺ
 KIN.update(JOINED); FLAT.update(JOINED)
 # Letters of African languages and Azerbaijani, after the Latin letter each is built like.
 KIN.update({"uni0254": "c", "uni0186": "C", "eturn": "e", "uni018F": "O", "uni0253": "b", "uni0257": "d", "drthook": "d", "uni018A": "D", "uni0199": "k", "uni0198": "K",
-            "uni01B4": "y", "uni01B3": "Y", "gamma1": "v", "Gamma1": "V", "vscript": "u", "Vcursive": "U", "uni0191": "F"})
+            "uni01B4": "y", "uni01B3": "Y", "gamma1": "v", "Gamma1": "V", "vscript": "u", "Vcursive": "U", "uni0191": "F",
+            "Nhook": "N", "nlfthook": "n", "Eturn": "E", "Upsilon2": "U", "upsilonlatin": "u"})
 ROUNDER = .62                                            # how far a bowl moves from Inter's curve toward an ellipse
 FIRM = .5                                                # how much of that the inside of a bowl takes; under 1, counters stay a little squarer than the outside, or the letter looks inflated
 PIECES = 4                                               # how many curves draw a quarter of a bowl; with two, the bend comes and goes, and O looks flat on the diagonals
-BOWLS = {*"oceOQCGDbdpqgnmhuRPBSsa", "oslash", "Oslash", "ohorn", "Ohorn", "uhorn", "oe", "OE", "ae", "eth", "thorn", "Thorn", "Eth", "dcroat", "Dcroat", "hbar", "eng", "Euro", "sterling", *FLAT}
+BOWLS = {*"oceOQCGDbdpqgnmhuRPBSsa", "oslash", "Oslash", "ohorn", "Ohorn", "uhorn", "oe", "OE", "ae", "eth", "thorn", "Thorn", "Eth", "dcroat", "Dcroat", "hbar", "eng", "nlfthook", "Euro", "sterling", *FLAT}
 BOWLS_FIGURES = {"zero", "two", "three", "five", "six", "eight", "nine"}        # half as far, or a narrow 0 comes to a point
 DOTS = COMMAS = 1                                        # their size next to Inter's
 CROSSBARS = {("f", "f"): 81, ("f", "t"): 81, ("t", "f"): 26, ("t", "t"): 48, ("parenleft", "j"): 30}       # kerning added where strokes would meet, round ends included
@@ -647,11 +648,11 @@ def lower_accents(font):
     if data.Item: data.ItemCount = len(data.Item); data.NumShorts = data.VarRegionCount; store.VarData.append(data); store.VarDataCount = len(store.VarData)
     glyf, rank = font["glyf"], font.getReverseGlyphMap()
     def middle(n): b = [x for x, _ in glyf[n].getCoordinates(glyf)[0]]; return (min(b) + max(b)) / 2
-    for lk in gp.LookupList.Lookup:                      # Inter has no place for an accent on я and Ю, which carry stress marks as other vowels do
+    for lk in gp.LookupList.Lookup:                      # Inter has no place for an accent on я and Ю, which carry stress marks as other vowels do, nor on some African letters, which carry tones
         for st in lk.SubTable:
             st = getattr(st, "ExtSubTable", st)
             if st.__class__.__name__ != "MarkBasePos": continue
-            for new, like in (("uni044F", "uni0438"), ("uni042E", "uni0418")):
+            for new, like in (("uni044F", "uni0438"), ("uni042E", "uni0418"), ("upsilonlatin", "u"), ("Upsilon2", "U"), ("nlfthook", "n"), ("Nhook", "N"), ("Eturn", "E")):
                 names = st.BaseCoverage.glyphs
                 if new in names or like not in names: continue
                 r = copy.deepcopy(st.BaseArray.BaseRecord[names.index(like)])
