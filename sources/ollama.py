@@ -160,8 +160,9 @@ draw_t = ending(range(4, 9), 9, 16, range(17, 20), edge=13, up=1, back=14, room=
 draw_f = ending(range(4, 9), 9, 16, range(17, 21), edge=12, up=-1, back=14, room=LONGER)
 draw_r = ending(range(0, 7), 7, 14, range(15, 20), edge=10, up=-1, back=26, room=LONGER + 14)
 def level_y(pen, p):
-    """The inside of the tail, as one even curve up to the stroke."""
-    turn, join = p[3], p[6]; far = float(np.hypot(*(join - turn))); p[4] = turn + P(.32 * far, 0); p[5] = join - inter.unit(join - p[5]) * .27 * far
+    """The inside of the tail, as one even curve that runs up to the corner under the arm, in line with the outside of the stroke. The same shape at every weight, so the weights between them stay smooth."""
+    turn, corner = p[3], p[7]; far = float(np.hypot(*(corner - turn))); way = inter.unit(p[19] - p[20])
+    p[6] = corner.copy(); p[4] = turn + P(.29 * far, 0); p[5] = corner - way * .36 * far
 draw_y = ending(range(4, 24), 24, 3, (), edge=0, up=1, way=-1, back=-6, ready=level_y)
 def round_j(pen, p):
     """Inter's j turns late and stops short, so it turns a little sooner here."""
