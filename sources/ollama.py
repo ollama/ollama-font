@@ -158,7 +158,14 @@ def ending(before, first, last, after, edge, up, way=1, back=0, room=0, ready=la
 
 draw_t = ending(range(4, 9), 9, 16, range(17, 20), edge=13, up=1, back=14, room=LONGER)
 draw_f = ending(range(4, 9), 9, 16, range(17, 21), edge=12, up=-1, back=14, room=LONGER)
-draw_r = ending(range(0, 7), 7, 14, range(15, 20), edge=10, up=-1, back=26, room=LONGER + 14)
+def level_r(pen, p):
+    """However short the arm of r is, it levels off early enough to leave room for its last bend. The inside gives way less than the outside, which keeps the neck as strong."""
+    end, stem = p[10, 0] + LONGER - TRIM["r"] * pen.o, p[18, 0]
+    for level, from_, run, share in ((7, 4, (5, 6), R_BEND[0]), (14, 18, (15, 16, 17), R_BEND[1] + (R_BEND[0] - R_BEND[1]) * max(0, -pen.w))):
+        p[level, 0] -= 26 * pen.by(.6, 1, 1.2); k = min(1, (end - share * (end - stem) - p[from_, 0]) / (p[level, 0] - p[from_, 0]))
+        for i in (*run, level): p[i, 0] = p[from_, 0] + (p[i, 0] - p[from_, 0]) * k
+R_BEND = (.27, .19)                                      # how much of the arm the bend at its end takes, at least: outside, inside (as much as outside in Thin)
+draw_r = ending(range(0, 7), 7, 14, range(15, 20), edge=10, up=-1, room=LONGER + 14, ready=level_r)
 def level_y(pen, p):
     """The inside of the tail, as one even curve that runs up to the corner under the arm, in line with the outside of the stroke. The same shape at every weight, so the weights between them stay smooth."""
     turn, corner = p[3], p[7]; far = float(np.hypot(*(corner - turn))); way = inter.unit(p[19] - p[20])

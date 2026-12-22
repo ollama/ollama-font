@@ -40,6 +40,10 @@ INNER = math.radians(30)      # a turn this sharp ends the side of a stroke
 END = 1.8                      # an edge up to this many stems long, between two corners, is the end of a stroke
 REACH = lambda stem: 12 + .035 * stem        # how far an end reaches past the line, in font units
 RADIUS = .5                    # of an outer corner, in stems
+KNOWN = {"y.sups", "uni04BE"}      # a sliver at the foot of the raised y in Thin, and the tail of Ҿ, which laps over the letter; neither shows
+def unfinished(name, what):
+    """Stop the build when a letter cannot be drawn round, rather than let a torn one through."""
+    if name not in KNOWN: raise ValueError(f"{name}: {what}")
 # ---- Outlines as quadratic segments: (start, control or None, end) -----------------------------------------------
 def unit(v): return v / (math.hypot(*v) or 1)
 def turn(a, b): return math.atan2(a[0] * b[1] - a[1] * b[0], a @ b)
@@ -234,7 +238,7 @@ def rounded(masters, found, stems, name):
             A = Side(back, leaving(back[0]), -way, r); B = Side(after, leaving(after[0]), way, r)
             if end:
                 got = cap(A, B, way)
-                if got is None: got = ((A.p[0] + B.p[0]) / 2, (A.p[0] + B.p[0]) / 2, A.p[0], B.p[0], 0, 0); print("  flat end left on", name, "master", m)
+                if got is None: got = ((A.p[0] + B.p[0]) / 2, (A.p[0] + B.p[0]) / 2, A.p[0], B.p[0], 0, 0); unfinished(name, "an end stayed flat")
                 c, tip, pa, pb, sa, sb = got
             else:
                 rad = RADIUS * stem; rad = min(rad, .48 * length(back[0]), .48 * length(after[0])) if name in ("uni0414", "uni0434") else rad; got = fillet(A, B, rad)      # both feet of д alike
@@ -317,7 +321,7 @@ def tailed(shapes, name):
     for k, letter in enumerate(shapes[0][:-1]):
         met = [(i, j, x) for i, a in enumerate(letter) for j, b in enumerate(shapes[0][-1]) if (x := cross(a, b)) and 0 < x[0] < 1 and 0 < x[1] < 1]
         if len(met) == 2 and met[0][2][2] * met[1][2][2] < 0: break
-    else: print("  tail left apart on", name); return shapes
+    else: unfinished(name, "its tail stayed apart"); return shapes
     (i, j, _), (m, n, _) = sorted(met, key=lambda x: x[2][2] * way)      # into the tail, and out again
     def walk(segs, frm, to, p, q):
         """The outline from a place on one edge to a place on another."""
@@ -352,7 +356,7 @@ def traced(shapes, first, name):
     out = [[] for _ in shapes]
     for c in first:
         hows = [source(s[0]) for s in c]; curves = [None if s[1] is None else next((i for i, b in enumerate(base) if b[1] is not None and math.hypot(*(b[1] - s[1])) < 2.5 and min(math.hypot(*(b[0] - s[0])) + math.hypot(*(b[2] - s[2])), math.hypot(*(b[2] - s[0])) + math.hypot(*(b[0] - s[2]))) < 5), -1) for s in c]
-        if None in hows or -1 in curves: print("  strokes left apart in", name); return shapes
+        if None in hows or -1 in curves: unfinished(name, "its strokes stayed apart"); return shapes
         for o, segs in zip(out, every): pts = [place(segs, h) for h in hows]; o.append([(p, None if k is None else segs[k][1], q) for p, k, q in zip(pts, curves, pts[1:] + pts[:1])])
     return out
 
