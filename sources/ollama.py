@@ -10,7 +10,8 @@ Weights, capital height and level or upright stroke ends are Inter's, and corner
      ascenders more presence. t and r stay wider at every size. Headlines tighten as they grow, to about Inter's space between
      letters. Word spaces are a little narrower than Inter's, but stand out from the space between letters by about the same
      amount at every size and weight.
-  3. Taller ascenders. b, d, f, h, k and l stand 4% above the capitals, which tells l from I.
+  3. Taller ascenders in small text. b, d, f, h, k and l stand 4% above the capitals, which tells l from I. In headlines, where
+     the lower lowercase makes them look longer, they come down level with the capitals.
   4. The bowl of a meets the stem closer to level.
   5. Inter's alternates as the default: the open 6 and 9, and round commas and quotes. The features that turn them on in Inter
      (cv03, cv04, ss03) turn them off here. The 1 in tables has no foot, and figures in tables sit closer together.
@@ -47,7 +48,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 FAMILY, VERSION = "Ollama", "1.910"
 
 # ---- The design, in numbers: (text, headlines) --------------------------------------------------------------------
-ASC = 1550                                               # Inter: 1490, level with the capitals
+ASC = (1550, 1490)                                       # Inter: 1490 at every size, level with the capitals
 WIDE = {**dict.fromkeys("oeOQ", (1.020, 1.052)), **dict.fromkeys("bdpqgCGD", (1.015, 1.045)), **dict.fromkeys("nhumas", (1.012, 1.042)),
         **dict.fromkeys("VWXYZK", (1.008, 1.030)), **dict.fromkeys("HNUMEFLT", (1.015, 1.032)), "t": (1.21, 1.18), "tbar": (1.21, 1.18), "r": (1.10, 1.13), "f": (1.05, 1.07), "i": (1, 1), "l": (1, 1), "j": (1, 1), "I": (1, 1),
         # Inter's lowercase t is narrow and its diagonals wide; here they move to the width of the letters around them
@@ -122,10 +123,10 @@ class Pen:
 
     def lower(self, name, kx=None, o=None):
         o = self.o if o is None else o; kx = self.width(name) if kx is None else kx; xin = INTER_X(o)
-        p = self.read(name, kx, o=o); y = p[:-4, 1]; top = y.max()
-        if name in HOOKS: f = np.interp(y, [-2000, 0, xin, 1200, 3000], [-2000, 0, self.xh, 1200 + ASC + 10 - top, 3000 + ASC + 10 - top])      # the hook moves as one piece
+        p = self.read(name, kx, o=o); y = p[:-4, 1]; top = y.max(); asc = mix(ASC, self.o)
+        if name in HOOKS: f = np.interp(y, [-2000, 0, xin, 1200, 3000], [-2000, 0, self.xh, 1200 + asc + 10 - top, 3000 + asc + 10 - top])      # the hook moves as one piece
         elif name in self.rigid: f = y + (self.xh - xin) * (y > xin / 2)
-        else: f = np.interp(y, [-2000, 0, xin, 1490, 2500], [-2000, 0, self.xh, ASC, 2500 + ASC - 1490])
+        else: f = np.interp(y, [-2000, 0, xin, 1490, 2500], [-2000, 0, self.xh, asc, 2500 + asc - 1490])
         p[:-4, 1] = f
         if o != self.o:                                  # the shape from part-way along opsz, the spacing from here
             full = self.read(name, kx); L, R = full[:-4, 0].min(), full[-3, 0] - full[:-4, 0].max()
@@ -487,7 +488,7 @@ def build(path):
                     if n in low or base in low:
                         if n in ("i", "j") or c == "uni0307" and base in ("dotlessi", "uni0237"): pass
                         elif c in low: q[j, 0] += grown                                                  # oe, ij: the second letter
-                        elif q[j, 1] > -200 and not any(b in c for b in below) and base in drawn and base not in plain and src.masters(base)[0][i][:-4, 1].max() > 1300: q[j, 1] += ASC - 1490
+                        elif q[j, 1] > -200 and not any(b in c for b in below) and base in drawn and base not in plain and src.masters(base)[0][i][:-4, 1].max() > 1300: q[j, 1] += mix(ASC, pens[i].o) - 1490
                     if (n in low or base in low) and c not in low and not any(b in c for b in below) and src.masters(base)[0][i][:-4, 1].max() < 1300: q[j, 1] += pens[i].xh - INTER_X(pens[i].o)      # dots and accents come down with the letter
                     if c not in low and n not in ("i", "j"): q[j, 0] += grown / 2 - (grown * .55 if base == "t" and "ogonek" not in c else 0)       # t grows on the right
                 same = abs(old[n][i] - old[base][i]) < 3
@@ -737,7 +738,7 @@ THIN = {"tf": 45, "ff": 35, "tt": 15, "fV": 16, "fW": 18, "fX": 14, "#t": 25, "#
 APART = {"tf": 75, "ff": 65, "tt": 45, "ft": 35, "(j": 45, "[j": 74, "{j": 74, "jj": 42, "vv": 21, "vw": 28, "vy": 24, "wv": 22, "ww": 34, "wy": 20,
          "yv": 25, "yw": 32, "yy": 26, "kw": 44, "kx": 28, "xx": 24, "]j": 12, "kt": 29, "kf": 29, "t‘": 15, "t“": 15, "tł": 15, "Qj": 71, "Dł": 10,
          "Oł": 10, "Qł": 10, "O–": 10, "O—": 10, "Q–": 10, "Q—": 10, "6–": 30, "6—": 30, "–6": 30, "—6": 30, "k9": 35, "y9": 15, "v9": 15, "w9": 10,
-         "6#": 10, "#9": 10, "97": 10, "T7": 80, "Q/": 32, "fT": 29, "f7": 29, "FJ": 27, "k1": 21, "ky": 18, "QX": 48, "QA": 12, "&x": 40, "&A": 35, "&X": 33, ",j": 25, ";j": 25, "’#": 92, "”#": 92, "’7": 40, "”7": 40, "\\j": 75, "\\y": 25, "#t": 12, "#f": 10, "f\\": 15, "Tt": 17, "YW": 17, "xw": 17,
+         "6#": 10, "#9": 10, "97": 10, "T7": 80, "Q/": 32, "fT": 29, "f7": 29, "f1": 12, "FJ": 27, "k1": 21, "ky": 18, "QX": 48, "QA": 12, "&x": 40, "&A": 35, "&X": 33, ",j": 25, ";j": 25, "’#": 92, "”#": 92, "’7": 40, "”7": 40, "\\j": 75, "\\y": 25, "#t": 12, "#f": 10, "f\\": 15, "Tt": 17, "YW": 17, "xw": 17,
          "kA": 13, "kX": 13, "qj": 13, "WV": 11, "WY": 11, "VW": 11, "VY": 11, "YV": 11, "YY": 11, "VV": 11, "WW": 11, "xv": 10, "xy": 10, "XX": 9,
          "wf": 20, "wt": 20, "#w": 12, "KA": 7, "KX": 7, "D–": 6, "kv": 4}         # Black only, and Bold by about half: crossbars side by side move apart as they get heavier, or they run into each other
 def closer(font):
