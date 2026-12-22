@@ -12,7 +12,7 @@ Weights, capital height and level or upright stroke ends are Inter's, and corner
      amount at every size and weight.
   3. Taller ascenders in small text. b, d, f, h, k and l stand 4% above the capitals, which tells l from I. In headlines, where
      the lower lowercase makes them look longer, they come down level with the capitals.
-  4. The bowl of a meets the stem closer to level, and in a sharp corner.
+  4. The bowl of a meets the stem closer to level.
   5. Inter's alternates as the default: the open 6 and 9, and round commas and quotes. The features that turn them on in Inter
      (cv03, cv04, ss03) turn them off here. The 1 in tables has no foot, and figures in tables sit closer together.
      Outside tables the open 6 and 9 sit a little closer, since their open ends leave more white beside them. The zeros of % are
@@ -188,8 +188,8 @@ def draw_a(pen, name):
     p = pen.lower(name); top, low = p[9].copy(), p[50].copy()
     for run, at, join in (((10, 11, 12, 13), top, p[13, 0]), ((49, 48, 47, 46, 45), low, p[45, 0])):
         move = {i: (at[1] + 26 * (p[i, 0] - at[0]) / (join - at[0]) - p[i, 1]) * LEVEL for i in run}
+        if run[0] == 10: move[12] = move[13] = move[11]      # the soft curve into the stem keeps its height, or it closes to a pinch. Every other joint is a point; this one is soft on purpose
         for i in run: p[i, 1] += move[i]
-    p[13, 1] = p[11, 1] + (p[13, 0] - p[11, 0]) * (p[11, 1] - p[10, 1]) / (p[11, 0] - p[10, 0]); p[12] = (p[11] + p[13]) / 2      # the bowl runs straight into the stem and meets it in a corner, like every other join
     return pen.keep(name, p)
 
 def draw_one(pen, name):
