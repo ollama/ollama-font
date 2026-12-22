@@ -27,6 +27,8 @@ Weights, capital height, the x-height of text and level or upright stroke ends a
  13. Even widths. t is wider than Inter's, and c, v, w, x, y, k and z a little narrower, so each sits with the letters
      around it. l and I keep the side space of n and H at every size and weight. Round sides sit a little closer, since rounder
      bowls leave more white beside them, and so do the shoulders of n, h, m and u.
+ 14. Straight diagonals. In small text A, V, W, M, N and their relatives thin toward the point where two strokes meet, as in
+     Inter, which keeps the corner open. In headlines that reads as a bend, so there they run straight.
 """
 import copy, io, math, unicodedata
 import numpy as np
@@ -284,6 +286,35 @@ def quarters(masters, much):
         out.append(contour(*zip(*c)))
     return out
 
+def straight(masters):
+    """In small text a diagonal thins toward the point where it meets another, which keeps the corner open. In headlines that reads as a bend, so there it runs straight."""
+    far = lambda v: float(np.hypot(*v)); at = lambda pts, i: np.array(pts[i % len(pts)], float)
+    def edges(pts, on, upright):
+        """The runs from corner to corner that are one straight stretch and one slight curve."""
+        n = len(pts); towards = lambda i, step: next(at(pts, i + step * m) for m in range(1, n) if far(at(pts, i + step * m) - at(pts, i)) > 1)
+        for i in range(n):
+            for way in (1, -1):
+                run, q = [(i + way) % n], (i + 2 * way) % n
+                if not (on[i] and on[run[0]]): continue
+                while not on[q] and len(run) < n: run.append(q); q = (q + way) % n
+                A, B, bend = at(pts, i), at(pts, q), at(pts, run[0])
+                if len(run) < 2 or far(B - A) < 420 or min(far(bend - A), far(B - bend)) < 90: continue
+                u, v = inter.unit(bend - A), inter.unit(B - bend)
+                if u @ v < math.cos(math.radians(14)) or (abs(u[0]) < .04) != upright: continue
+                if u @ inter.unit(A - towards(i, -way)) > .9 or v @ inter.unit(towards(q, way) - B) > .9: continue      # part of a longer curve, not a corner
+                yield i, run, q, [float(np.clip((at(pts, r) - A) @ (B - A) / far(B - A) ** 2, 0, 1)) for r in run]      # the same places in every weight, or the weights between them bend
+    for c in range(len(masters[0][0])):
+        for upright in (True, False):                    # stems first, so that diagonals run to where they end
+            for a, run, b, along in list(edges(*masters[3][0][c], upright)):
+                for shapes, _ in masters[3:]:
+                    pts = shapes[c][0]; A, B = at(pts, a), at(pts, b)
+                    if upright: B = pts[b] = P(A[0], B[1])
+                    elif abs(B[0] - A[0]) > .15 * far(B - A):      # the corner fills a little, which gives back half the weight the bend held
+                        line = np.array([A, *(at(pts, r) for r in run), B]); nxt = np.roll(line, -1, 0); lost = abs((line[:, 0] * nxt[:, 1] - nxt[:, 0] * line[:, 1]).sum()) / 2
+                        way = np.sign(inter.cross(B - A, line[1] - A)) * np.sign(B[0] - A[0]); B = pts[b] = B + P(0, way * lost / abs(B[0] - A[0]))
+                    for r, t in zip(run, along): pts[r] = A + (B - A) * t
+    return masters
+
 def pieces(a, b, c, d):
     """The control points of a run of quadratics that follow a cubic closely. The points between them are implied, so the run stays smooth."""
     out = []
@@ -404,7 +435,7 @@ def build(path):
     parts = {n: [c.glyphName for c in glyf[n].components] for n in order if glyf[n].isComposite() and n not in drawn}
     new = {n: [d[1] for d in ds] for n, ds in drawn.items()}; advance = lambda n, i: new[n][i] if n in new else old[n][i]
     font.setGlyphOrder(order); middle = lambda n: (getattr(glyf[n], "xMin", 0) + getattr(glyf[n], "xMax", 0)) / 2; before = {n: middle(n) for n in drawn}
-    for n, ds in drawn.items(): inter.write_outline(font, n, ds if n in plain else rounder(n, ds))
+    for n, ds in drawn.items(): inter.write_outline(font, n, ds if n in plain else straight(rounder(n, ds)) if n in low | cap and n not in pens[0].figures else rounder(n, ds))
     below = ("327", "328", "ogonek", "323", "326", "part")
     while parts:
         for n in [n for n in parts if not any(c in parts for c in parts[n])]:
