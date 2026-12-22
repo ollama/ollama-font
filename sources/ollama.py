@@ -1,13 +1,14 @@
 """Ollama: Inter 4.1, drawn friendlier.
 
-Weights, capital height, x-height and level or upright stroke ends are Inter's, and corners stay sharp. What changes:
+Weights, capital height, the x-height of text and level or upright stroke ends are Inter's, and corners stay sharp. What changes:
 
   1. Curved ends. In text Inter bends the ends of t, f, r and y; in headlines it flattens and shortens them. Here they bend,
      a little more than in Inter's text, at every size, and j joins them. In headlines the arm of r and the tail of t get shorter,
      though not as short as Inter's.
-  2. Wider letters. Letters open by about 4% in headlines and 1 to 2% in text, t and r by 10% or more.
-     Headlines tighten as they grow, to about Inter's space between letters. Word spaces are a little narrower than Inter's,
-     but stand out from the space between letters by the same amount at every size and weight.
+  2. Wider letters in text, by 1 to 2%, t and r by 10% or more. In headlines the lowercase is 3.5% lower than Inter's at about the
+     same width, which keeps its letters round and gives capitals and ascenders more presence; t and r stay wider. Strokes there
+     are a touch lighter to match. Headlines tighten as they grow, to about Inter's space between letters. Word spaces are a
+     little narrower than Inter's, but stand out from the space between letters by the same amount at every size and weight.
   3. Taller ascenders. b, d, f, h, k and l stand 4% above the capitals, which tells l from I.
   4. The bowl of a meets the stem closer to level.
   5. Inter's alternates as the default: the open 6 and 9, and round commas and quotes. The features that turn them on in Inter
@@ -52,9 +53,11 @@ FIT = {**{c: (((-12, -3), (0, 0)), "fade") for c in "cdegq"}, "o": (((-12, -3), 
        "C": (((-14, -11), (0, 0)), "all"), "G": (((-14, -11), (0, 0)), "all"), "O": (((-14, -11), (-11, -12)), "all"), "Q": (((-14, -11), (-11, -12)), "all"), "D": (((0, -10), (-11, -12)), "all")}
 OPEN_FIGURES = {"six": ((-22, -24), (-30, -30)), "nine": ((-26, -25), (-14, -15))}     # the open 6 and 9 had the spacing of the closed forms; half their extra white comes off
 # space taken from each side, (text, headline): rounder bowls leave more white beside them, and so does the shoulder of an arch. Lowercase rounds fade out by Black, where they already fit.
+X_HEIGHT = (1118, 1019)                                  # Inter: 1118, 1056
+NARROWER, CAPS, WIDE_CAPS = .95, .98, .965               # headlines only: how much of the widths above the lowercase, the capitals, and O Q C G D W keep
 LETTERS = (-10, -4)                                      # added to each letter's width, half on each side; text is a little tighter than Inter
 DIAGONALS, LESS = set("vwxyzkAVWXYKj&"), .3              # letters that sit close already take this much of it
-WORDS = (-20, -4)                                        # added to the word space, on top of that: in text it is .49 of the x-height, so words stand apart as clearly in text as in headlines
+WORDS = (-20, -14)                                       # added to the word space, on top of that: in text it is .49 of the x-height, so words stand apart as clearly in text as in headlines
 LIGHT_WORDS = (20, 20)                                   # more as the weight goes to Thin, whose letters sit further apart
 BLACK_WORDS = (52, 37)                                   # given back to the word space as the weight reaches Black, or words run together, after a comma above all
 STURDY = .045                                            # Regular at text sizes, on the way from Inter's Regular (0) to its Black (1); a stroke is .169 of the x-height
@@ -84,21 +87,23 @@ DOTS = COMMAS = 1                                        # their size next to In
 CROSSBARS = {("f", "f"): 81, ("f", "t"): 81, ("t", "f"): 26, ("t", "t"): 48, ("parenleft", "j"): 30}       # kerning added where strokes would meet, round ends included
 
 mix = lambda pair, o: pair[0] + (pair[1] - pair[0]) * o
+INTER_X = lambda o: mix((1118, 1056), o)
 
-def sturdy(o, w): return STURDY if (o, w) == (0, 0) else w
+LIGHTER = -.06                                           # Regular in headlines, a step toward Thin, so smaller letters don't look darker
+def sturdy(o, w): return {(0, 0): STURDY, (1, 0): LIGHTER}.get((o, w), w)
 
 class Pen:
     """Inter at one master, widened and raised to our proportions."""
     def __init__(self, src, o, w, low, cap, rigid):
-        w = sturdy(o, w); self.src, self.o, self.w, self.low, self.cap, self.rigid, self.xh = src, o, w, low, cap, rigid, 1118 - 62 * o
+        w = sturdy(o, w); self.src, self.o, self.w, self.low, self.cap, self.rigid, self.xh = src, o, w, low, cap, rigid, mix(X_HEIGHT, o)
         cm = src.font.getBestCmap(); self.figures = {g for g in cap if g.split(".")[0] in inter.DIGITS} | {cm[ord(c)] for c in inter.SYMBOLS if ord(c) in cm}
 
     def by(self, thin, regular, black): return regular + (black - regular) * self.w if self.w >= 0 else regular + (regular - thin) * self.w
 
     def width(self, name):
         key = KIN.get(name) or FLAT.get(name, name.split(".")[0])
-        if key in WIDE: return mix(WIDE[key], self.o)
-        return mix(FIGURES if name in self.figures else LOWER if name in self.low else UPPER, self.o)
+        keep = 1 if name in self.figures else NARROWER if name in self.low else WIDE_CAPS if key in {*"OQCGDW"} else CAPS
+        return mix(WIDE.get(key) or (FIGURES if name in self.figures else LOWER if name in self.low else UPPER), self.o) * mix((1, keep), self.o)
 
     def read(self, name, kx=1.0, ky=1.0, o=None):
         """Inter's points at opsz o, widened by kx, with the strokes of the size being drawn."""
@@ -107,7 +112,7 @@ class Pen:
         return np.c_[s.at(name, o, wx)[:, 0] * kx, s.at(name, o, wy)[:, 1]]
 
     def lower(self, name, kx=None, o=None):
-        o = self.o if o is None else o; kx = self.width(name) if kx is None else kx; xin = 1118 - 62 * o
+        o = self.o if o is None else o; kx = self.width(name) if kx is None else kx; xin = INTER_X(o)
         p = self.read(name, kx, o=o); y = p[:-4, 1]; top = y.max()
         if name in HOOKS: f = np.interp(y, [-2000, 0, xin, 1200, 3000], [-2000, 0, self.xh, 1200 + ASC + 10 - top, 3000 + ASC + 10 - top])      # the hook moves as one piece
         elif name in self.rigid: f = y + (self.xh - xin) * (y > xin / 2)
@@ -411,6 +416,7 @@ def build(path):
                         if n in ("i", "j") or c == "uni0307" and base in ("dotlessi", "uni0237"): pass
                         elif c in low: q[j, 0] += grown                                                  # oe, ij: the second letter
                         elif q[j, 1] > -200 and not any(b in c for b in below) and base in drawn and base not in plain and src.masters(base)[0][i][:-4, 1].max() > 1300: q[j, 1] += ASC - 1490
+                    if (n in low or base in low) and c not in low and not any(b in c for b in below) and src.masters(base)[0][i][:-4, 1].max() < 1300: q[j, 1] += pens[i].xh - INTER_X(pens[i].o)      # dots and accents come down with the letter
                     if c not in low and n not in ("i", "j"): q[j, 0] += grown / 2 - (grown * .55 if base == "t" and "ogonek" not in c else 0)       # t grows on the right
                 same = abs(old[n][i] - old[base][i]) < 3
                 q[-3, 0] = (advance(base, i) or 1) if same else old[n][i] + sum(advance(c, i) - old[c][i] for c in names_ if c in low | cap or c in drawn)
@@ -423,7 +429,7 @@ def build(path):
             for g, rec in zip(st.BaseCoverage.glyphs, st.BaseArray.BaseRecord) if st.__class__.__name__ == "MarkBasePos" else []:
                 for an in rec.BaseAnchor:
                     if an and g in before: an.XCoordinate += round(middle(g) - before[g])
-    model_names(font); crossbars(font); open_pairs(font); closer(font); spacing(font); dots(font); match_bars(font); flush(font); even_weights(font); ligatures(font); finish(font, FAMILY); return font
+    model_names(font); crossbars(font); open_pairs(font); closer(font); lower_accents(font); spacing(font); dots(font); match_bars(font); flush(font); even_weights(font); ligatures(font); finish(font, FAMILY); return font
 
 def spacing(font):
     src = inter.Source(font); glyf = font["glyf"]; cm = font.getBestCmap()
@@ -470,7 +476,7 @@ def spacing(font):
             if glyf[n].isComposite():
                 for j, c in enumerate(glyf[n].components): m[j, 0] += d / 2 if c.glyphName in still else 0
             else: m[:-4, 0] += d / 2
-    table = [n for n, ms in full.items() if ".tf" in n and all(abs(m[-3, 0] - z[-3, 0]) < 14 for m, z in zip(ms, full["zero.tf"]))]
+    table = [n for n, ms in full.items() if ".tf" in n and all(abs(m[-3, 0] - z[-3, 0]) < (40 if n.split(".")[0] in inter.DIGITS else 14) for m, z in zip(ms, full["zero.tf"]))]
     for n in table:                                      # figures for tables share one width exactly
         for m, (o, w) in zip(full[n], M): slot = round(mix(TABLES, o) + 24 * max(0, w)); off = slot - m[-3, 0]; m[-3, 0] = slot; m[:-4, 0] += off / 2
     for n, ms in full.items():
@@ -551,6 +557,43 @@ def match_bars(font):
         q = q.copy(); old = q[ends[1] + 1:ends[2] + 1]; new = b[:4] + p[1] + [q[:ends[1] + 1, 0][q[:ends[1] + 1, 1] > 1300].min() - a[:-4, 0].min(), 0]
         corner = lambda s: [tuple(np.round((v - s.min(0)) / np.ptp(s, 0))) for v in s]; order = [corner(new).index(c) for c in corner(old)]; q[ends[1] + 1:ends[2] + 1] = new[order]; out.append(q)
     g = font["glyf"]["uni0452"]; g.coordinates = GlyphCoordinates([tuple(map(round, v)) for v in out[0][:-4]]); g.recalcBounds(font["glyf"]); inter.write_deltas(font, "uni0452", out, [], out[0][-3, 0], g.xMin)
+
+def lower_accents(font):
+    """Accents typed after a letter sit on its x-height, which in headlines is lower than Inter's."""
+    gp, gd = font["GPOS"].table, font["GDEF"].table; store = gd.VarStore; regions = store.VarRegionList.Region; axes = [a.axisTag for a in font["fvar"].axes]
+    large = next(i for i, r in enumerate(regions) if tuple(a.PeakCoord for a in r.VarRegionAxis) == tuple(1.0 if t == "opsz" else 0.0 for t in axes))
+    data = otTables.VarData(); data.VarRegionIndex = list(range(len(regions))); data.VarRegionCount = len(regions); data.Item = []; rows, outer = {}, len(store.VarData)
+    for lk in gp.LookupList.Lookup:
+        for st in lk.SubTable:
+            st = getattr(st, "ExtSubTable", st)
+            for g, rec in zip(st.BaseCoverage.glyphs, st.BaseArray.BaseRecord) if st.__class__.__name__ == "MarkBasePos" else []:
+                for an in rec.BaseAnchor:
+                    if not an or an.Format != 3 or not an.YDeviceTable or not 1050 < an.YCoordinate < 1200: continue
+                    was = store.VarData[an.YDeviceTable.StartSize]; row = [0] * len(regions)
+                    for r, v in zip(was.VarRegionIndex, was.Item[an.YDeviceTable.EndSize]): row[r] = v
+                    if abs(row[large] - (1056 - 1118)) > 4: continue      # not on the x-height
+                    row[large] += X_HEIGHT[1] - 1056; key = tuple(row)
+                    if key not in rows: rows[key] = len(data.Item); data.Item.append(row)
+                    d = an.YDeviceTable = otTables.Device(); d.StartSize, d.EndSize, d.DeltaFormat = outer, rows[key], 0x8000
+    if data.Item: data.ItemCount = len(data.Item); data.NumShorts = data.VarRegionCount; store.VarData.append(data); store.VarDataCount = len(store.VarData)
+    glyf, rank = font["glyf"], font.getReverseGlyphMap()
+    def middle(n): b = [x for x, _ in glyf[n].getCoordinates(glyf)[0]]; return (min(b) + max(b)) / 2
+    for lk in gp.LookupList.Lookup:                      # Inter has no place for an accent on я and Ю, which carry stress marks as other vowels do
+        for st in lk.SubTable:
+            st = getattr(st, "ExtSubTable", st)
+            if st.__class__.__name__ != "MarkBasePos": continue
+            for new, like in (("uni044F", "uni0438"), ("uni042E", "uni0418")):
+                names = st.BaseCoverage.glyphs
+                if new in names or like not in names: continue
+                r = copy.deepcopy(st.BaseArray.BaseRecord[names.index(like)])
+                for an in r.BaseAnchor:
+                    if an: an.XCoordinate += round(middle(new) - middle(like))
+                at = sum(rank[n] < rank[new] for n in names); names.insert(at, new); st.BaseArray.BaseRecord.insert(at, r); st.BaseArray.BaseCount = len(st.BaseArray.BaseRecord)
+    scripts = {r.ScriptTag: r.Script for r in gp.ScriptList.ScriptRecord}; tag = lambda i: gp.FeatureList.FeatureRecord[i].FeatureTag
+    marks = [i for i in scripts["latn"].DefaultLangSys.FeatureIndex if tag(i) in ("mark", "mkmk")]
+    for name in ("cyrl", "grek"):                        # Inter attaches accents in Latin only
+        for sys in [scripts[name].DefaultLangSys, *(r.LangSys for r in scripts[name].LangSysRecord)] if name in scripts else []:
+            if sys and not any(tag(i) == "mark" for i in sys.FeatureIndex): sys.FeatureIndex = sorted({*sys.FeatureIndex, *marks}); sys.FeatureCount = len(sys.FeatureIndex)
 
 def model_names(font):
     """Keep hyphens and colons level and at their own width in names like gemma-3-27b: figures no longer count as capitals,
