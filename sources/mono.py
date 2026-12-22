@@ -73,7 +73,7 @@ mix = lambda v, w: v[0] + (v[1] - v[0]) * max(0, w) if isinstance(v, tuple) else
 class Pen:
     diagonal = ()
     def __init__(self, src, w):
-        self.src, self.w, self.stem, self.bar = src, w, src.stem(w), src.bar(w); self.xh = src.at("x", w)[:-4, 1].max(); self.cap = src.at("H", w)[:-4, 1].max(); self.s = self.stem * mix((1, .93), w)
+        self.src, self.w, self.stem, self.bar = src, w, src.stem(w), src.bar(w); self.xh = src.at("x", w)[:-4, 1].max(); self.cap = src.at("H", w)[:-4, 1].max(); self.s = self.stem * mix((1, .88), w)      # Black a little lighter than Ollama's, or the letters that must fit three or four strokes in the cell fall too far behind
     def fit(self, n, width, share=.5, stroke=1.0, height=None, heavy=1.0):
         """Ollama's glyph at another width. Its strokes keep their thickness, times stroke."""
         src, w = self.src, self.w; ink = lambda q: np.ptp(src.flat(n, q)[:, 0]); S = self.s * mix(stroke, w)
@@ -97,7 +97,7 @@ TABLE = dict(a=(.97, .97, .43), b=(.95, .94, .56), c=(.95, .96, .505), d=(.95, .
     G=(.81, .82, .53), H=(.83, .81, .5), J=(1.03, 1.0, .41), K=(.93, .91, .8), L=(.98, .96, .65), N=(.83, .82, .5), O=(.80, .80, .5), P=(.94, .93, .61), Q=(.80, .80, .5),
     R=(.92, .91, .63), S=(.93, .93, .52), T=(.94, .94, .5), U=(.89, .88, .5), V=(.90, .89, .5), X=(.93, .91, .5), Y=(.95, .92, .5), Z=(.93, .92, .5),
     zero=(.95, .95, .5), two=(.98, .98, .5), three=(.98, .96, .5), four=(.96, .92, .6), five=(.98, .98, .49), six=(.98, .97, .52), seven=(1.01, 1.0, .52), eight=(.97, .96, .52), nine=(.98, .97, .48))
-STROKE = dict(m=(.90, .80), w=(.86, .72), M=(.93, .84), W=(.84, .66), N=(.95, .90))
+STROKE = dict(m=(.90, .845), w=(.86, .76), M=(.93, .89), W=(.84, .70), N=(.95, .95))
 MOST = 598 / 618                                         # no letter is wider than this much of the cell
 def letter(pen, n, base):
     a, b, share = TABLE[base]; natural = np.ptp(pen.src.flat(base, pen.w)[:, 0]); w = min(natural * mix((a, b), pen.w) * K, CELL * MOST)
@@ -212,8 +212,9 @@ def signs(pen):
     out["bar"] = np.c_[m("bar")[:, 0], np.interp(m("bar")[:, 1], [m("bar")[:, 1].min(), m("bar")[:, 1].max()], [e(-.205), e(.80)])]
     for n in ("slash", "backslash"): out[n] = lift(f(n, W(.420, .470)), e(.022))
     for n, x, s in (("parenleft", .235, .56), ("parenright", .235, .44), ("bracketleft", .250, .56), ("bracketright", .250, .44), ("braceleft", .355, .48), ("braceright", .355, .52)): out[n] = lift(f(n, W(x, x * 1.18), s), e(.030))
-    for n, a, b, s in (("numbersign", .560, .590, .95), ("dollar", .495, .540, 1), ("percent", .598, .598, .78), ("ampersand", .545, .590, .95), ("Euro", .520, .560, 1), ("sterling", .490, .530, 1), ("yen", .520, .590, 1), ("question", .415, .470, 1),
+    for n, a, b, s in (("numbersign", .560, .590, .95), ("dollar", .495, .540, 1), ("ampersand", .545, .590, .95), ("Euro", .520, .560, 1), ("sterling", .490, .530, 1), ("yen", .520, .590, 1), ("question", .415, .470, 1),
         ("asciicircum", .400, .440, 1), ("section", .430, .470, 1), ("paragraph", .500, .540, .95), ("cent", .460, .510, 1)): out[n] = f(n, W(a, b), stroke=(s, s * .9))
+    out["percent"], out["at"] = f("percent", W(.598), stroke=(.88, .92)), f("at", W(.590, .598), stroke=(.95, .92))      # drawn small to fit, so their strokes gain
     out["endash"] = level("endash", W(.540)); out["emdash"] = level("emdash", float(CELL)); b = m("bullet", size=1.06); b[:, 1] += MID - (b[:, 1].min() + b[:, 1].max()) / 2; out["bullet"] = b
     for n, t in EVEN.items():                            # arrows, keys and shapes shrink evenly
         if n not in pen.src.font["glyf"].glyphs: continue
