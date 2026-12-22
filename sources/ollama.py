@@ -30,6 +30,8 @@ Weights, capital height, the x-height of text and level or upright stroke ends a
      bowls leave more white beside them, and so do the shoulders of n, h, m and u.
  14. Straight diagonals. In small text A, V, W, M, N and their relatives thin toward the point where two strokes meet, as in
      Inter, which keeps the corner open. In headlines that reads as a bend, so there they run straight.
+ 15. Room after a sentence. In heavy headlines the marks that end a sentence keep more space after them, and superscripts in
+     headlines are drawn lighter than the letters they follow.
 """
 import copy, io, math, unicodedata
 import numpy as np
@@ -61,6 +63,7 @@ NARROWER, CAPS, WIDE_CAPS = .95, .98, .965               # headlines only: how m
 LETTERS = (-10, -4)                                      # added to each letter's width, half on each side; text is a little tighter than Inter
 DIAGONALS, LESS = set("vwxyzkAVWXYKj&"), .3              # letters that sit close already take this much of it
 WORDS = (-20, -14)                                       # added to the word space, on top of that: in text it is .49 of the x-height, so words stand apart as clearly in text as in headlines
+AFTER = {"period", "comma", "semicolon", "colon", "exclam", "question"}, 40      # more space after these in heavy headlines, all of it at Black, or one sentence runs into the next
 LIGHT_WORDS = (20, 20)                                   # more as the weight goes to Thin, whose letters sit further apart
 BLACK_WORDS = (52, 37)                                   # given back to the word space as the weight reaches Black, or words run together, after a comma above all
 STURDY = .045                                            # Regular at text sizes, on the way from Inter's Regular (0) to its Black (1); a stroke is .169 of the x-height
@@ -538,6 +541,7 @@ def spacing(font):
     for n, ms in full.items():
         for m, (o, w) in zip(ms, M):
             k = 1 - (1 - BLACK) * max(0, w); d = round(mix(LETTERS, o) * k * (LESS if lead(n) in DIAGONALS else 1) + (mix(WORDS, o) * k + mix(BLACK_WORDS, o) * max(0, w) + mix(LIGHT_WORDS, o) * max(0, -w) if n in words else 0)); m[-3, 0] += d
+            if n.split(".")[0] in AFTER[0] and not {"tf", "numr", "dnom"} & {*n.split(".")}: m[-3, 0] += AFTER[1] * o * max(0, w)
             if glyf[n].isComposite():
                 for j, c in enumerate(glyf[n].components): m[j, 0] += d / 2 if c.glyphName in still else 0
             else: m[:-4, 0] += d / 2
