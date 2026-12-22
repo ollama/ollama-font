@@ -94,6 +94,8 @@ INTER_X = lambda o: mix((1118, 1056), o)
 
 LIGHTER = -.06                                           # Regular in headlines, a step toward Thin, so smaller letters don't look darker
 def sturdy(o, w): return {(0, 0): STURDY, (1, 0): LIGHTER}.get((o, w), w)
+SMALL = -.24                                             # superscripts and subscripts in headlines, at Regular: Inter gives them the strokes of a full-size letter, which look bold beside it
+def raised(name): return any(t in name for t in (".sups", ".subs", ".sinf")) or name in ("ordfeminine", "ordmasculine")
 
 class Pen:
     """Inter at one master, widened and raised to our proportions."""
@@ -452,7 +454,7 @@ def build(path):
         if n not in FLAT and (glyf[n].isComposite() or glyf[n].numberOfContours == 0): continue
         draw = DRAW.get(n) or (lambda pen, n: pen.keep(n, pen.lower(n))) if n in low else DRAW.get(n) or (lambda pen, n: pen.keep(n, pen.upper(n))) if n in cap else DRAW.get(n)
         if not draw and STURDY:                         # punctuation, signs and accents keep up with the letters, in the same space
-            own = [src.at(n, o, sturdy(o, w)).copy() for o, w in M]
+            own = [src.at(n, o, SMALL if raised(n) and (o, w) == (1, 0) else sturdy(o, w)).copy() for o, w in M]
             for p, adv in zip(own, old[n]): p[:-4, 0] += (adv - p[-3, 0]) / 2; p[-3, 0] = adv
             drawn[n] = [pen.keep(n, p) for pen, p in zip(pens, own)]; plain.add(n); continue
         if draw: drawn[n] = [draw(pen, n) for pen in pens]
