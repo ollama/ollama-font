@@ -7,9 +7,9 @@ Weights, capital height and level or upright stroke ends are Inter's, and corner
      though not as short as Inter's.
   2. A lower lowercase: 2.5% lower than Inter's in small text and 3.5% in headlines. In text the letters narrow with it, and lines
      run about 3% shorter than Inter's; in headlines they keep about Inter's width, which keeps them round and gives capitals and
-     ascenders more presence. t and r stay wider at every size. Strokes there are a touch lighter to match. Headlines tighten as
-     they grow, to about Inter's space between letters. Word spaces are a little narrower than Inter's, but stand out from the
-     space between letters by about the same amount at every size and weight.
+     ascenders more presence. t and r stay wider at every size. Headlines tighten as they grow, to about Inter's space between
+     letters. Word spaces are a little narrower than Inter's, but stand out from the space between letters by about the same
+     amount at every size and weight.
   3. Taller ascenders. b, d, f, h, k and l stand 4% above the capitals, which tells l from I.
   4. The bowl of a meets the stem closer to level.
   5. Inter's alternates as the default: the open 6 and 9, and round commas and quotes. The features that turn them on in Inter
@@ -20,8 +20,8 @@ Weights, capital height and level or upright stroke ends are Inter's, and corner
   7. Text sits a little closer: letters lose 7 font units on each side below headline size, which reads like the other friendly
      grotesks and holds long paragraphs together better. Headlines lose 2.
   8. Greek and Cyrillic, drawn like the Latin: the same curves, widths and endings.
-  9. Sturdier text. At text sizes strokes are about 4% heavier than Inter's and words a little closer. Medium is stronger too, and the weights
-     above it step up evenly.
+  9. Sturdier strokes. Regular is about 2% heavier than Inter's at every size, and in text words are a little closer. Medium is
+     stronger too, and the weights above it step up evenly.
  10. Open letters. In headlines c, e and s stay nearly as open as in text, at the width of
      headline letters, and the other letters with level ends lean to match.
  11. t, f and r have less space on their right, and in headlines the letters after them sit closer. Black has wider word spaces.
@@ -67,7 +67,7 @@ WORDS = (-34, -14)                                       # added to the word spa
 AFTER = {"period", "comma", "semicolon", "colon", "exclam", "question"}, 40      # more space after these in heavy headlines, all of it at Black, or one sentence runs into the next
 LIGHT_WORDS = (20, 20)                                   # more as the weight goes to Thin, whose letters sit further apart
 BLACK_WORDS = (52, 37)                                   # given back to the word space as the weight reaches Black, or words run together, after a comma above all
-STURDY = .02                                             # Regular at text sizes, on the way from Inter's Regular (0) to its Black (1); a stroke is .169 of the x-height
+STURDY = (.02, .015)                                     # Regular, on the way from Inter's Regular (0) to its Black (1); a stroke is .17 of the x-height at every size
 BLACK = .55                                              # how much of that is left at Black, whose spaces are already narrow
 TEXT_SHAPE = .2                                          # how far t, f, r, y and j move from Inter's text shape to its headline shape
 BEND, LONGER = .15, 8                                    # how far their ends rise, as a share of their length, and how much further they reach
@@ -97,8 +97,7 @@ CROSSBARS = {("f", "f"): 81, ("f", "t"): 81, ("t", "f"): 26, ("t", "t"): 48, ("p
 mix = lambda pair, o: pair[0] + (pair[1] - pair[0]) * o
 INTER_X = lambda o: mix((1118, 1056), o)
 
-LIGHTER = -.06                                           # Regular in headlines, a step toward Thin, so smaller letters don't look darker
-def sturdy(o, w): return {(0, 0): STURDY, (1, 0): LIGHTER}.get((o, w), w)
+def sturdy(o, w): return w or STURDY[o]
 SMALL = -.24                                             # superscripts and subscripts in headlines, at Regular: Inter gives them the strokes of a full-size letter, which look bold beside it
 def raised(name): return any(t in name for t in (".sups", ".subs", ".sinf")) or name in ("ordfeminine", "ordmasculine")
 
@@ -118,7 +117,7 @@ class Pen:
     def read(self, name, kx=1.0, ky=1.0, o=None):
         """Inter's points at opsz o, widened by kx, with the strokes of the size being drawn."""
         s, w = self.src, self.w; o = self.o if o is None else o
-        wx = inter.solve(lambda q: s.stem(o, q) * kx, s.stem(self.o, w), w); wy = inter.solve(lambda q: s.bar(o, q), s.bar(self.o, w), w) if o != self.o else w
+        wx = inter.solve(lambda q: s.stem(o, q) * kx, s.stem(self.o, w)); wy = inter.solve(lambda q: s.bar(o, q), s.bar(self.o, w)) if o != self.o else w
         return np.c_[s.at(name, o, wx)[:, 0] * kx, s.at(name, o, wy)[:, 1]]
 
     def lower(self, name, kx=None, o=None):
@@ -202,6 +201,7 @@ draw_iota = ending(range(3, 9), 9, 0, (1, 2), edge=13, up=1, back=14, room=LONGE
 draw_tau = ending(range(3, 13), 13, 0, (1, 2), edge=17, up=1, back=14, room=LONGER)
 IN_TEXT = ("lambda", "chi", "zeta", "xi", "uni03C2", "uni0452", "uni04C4", "uni04C8", "uni04A7", "uni0495")      # these keep the shape Inter gives them in text
 
+EURO = 1.03                                              # the arc of the euro, against Inter's
 DRAW = {"iota": draw_iota, "tau": draw_tau, "t": draw_t, "tbar": lambda pen, name: draw_t(pen, name, 4), "f": draw_f, "r": draw_r, "y": draw_y, "uni0237": draw_j, "a": draw_a, "aogonek": draw_a, "one.tf": draw_one, "f.1": draw_f,
         "f.i": lambda pen, name: draw_f(pen, name, -4), "f.i.1": lambda pen, name: draw_f(pen, name, -4),
         **dict.fromkeys(("longs", "germandbls", "germandbls.1", *IN_TEXT), lambda pen, name: pen.keep(name, text_shape(pen, name)))}
@@ -263,12 +263,12 @@ def open_ends(font, pens):
             shapes, adv = base(pen, n); return [leaning(*c, small + (large - small) * pen.o, f) if f else c for c, f in zip(shapes, found)], adv
         draw[n] = cut
     c_ends = level_ends("C", *pens[3].keep("C", pens[3].upper("C"))[0][0])
-    def draw_euro(pen, name):                            # C, narrower, with two bars
+    def draw_euro(pen, name):                            # C, narrower, with two bars, or it looks like a capital beside the figures
         shapes, adv = pen.keep(name, pen.upper(name)); k = max(range(len(shapes)), key=lambda i: len(shapes[i][0])); arc = np.array(shapes[k][0]); kx = pen.width("C")
-        for _ in range(4): p = pen.upper("C", kx=kx); kx *= np.ptp(arc[:, 0]) * 1.13 / np.ptp(p[:-4, 0])
+        for _ in range(4): p = pen.upper("C", kx=kx); kx *= np.ptp(arc[:, 0]) * EURO / np.ptp(p[:-4, 0])
         c = leaning(*pen.keep("C", pen.upper("C", kx=kx))[0][0], LEAN[1], c_ends); move = P(arc[:, 0].min() - min(q[0] for q in c[0]), 0)
         def bar(x): xs = np.array(x[0])[:, 0]; end = arc[:, 0].min() + .68 * np.ptp(arc[:, 0]); far = xs.max(); return contour([q + P(end - far, 0) if q[0] > xs.mean() else q for q in x[0]], x[1])
-        return [contour([q + move for q in c[0]], c[1]) if i == k else bar(x) for i, x in enumerate(shapes)], adv + .13 * np.ptp(arc[:, 0]) - 30
+        return [contour([q + move for q in c[0]], c[1]) if i == k else bar(x) for i, x in enumerate(shapes)], adv + (EURO - 1) * np.ptp(arc[:, 0]) - 30
     draw["Euro"] = draw_euro
     return draw
 
@@ -460,7 +460,7 @@ def build(path):
     for n in order:
         if n not in FLAT and (glyf[n].isComposite() or glyf[n].numberOfContours == 0): continue
         draw = DRAW.get(n) or (lambda pen, n: pen.keep(n, pen.lower(n))) if n in low else DRAW.get(n) or (lambda pen, n: pen.keep(n, pen.upper(n))) if n in cap else DRAW.get(n)
-        if not draw and STURDY:                         # punctuation, signs and accents keep up with the letters, in the same space
+        if not draw:                         # punctuation, signs and accents keep up with the letters, in the same space
             own = [src.at(n, o, SMALL if raised(n) and (o, w) == (1, 0) else sturdy(o, w)).copy() for o, w in M]
             for p, adv in zip(own, old[n]): p[:-4, 0] += (adv - p[-3, 0]) / 2; p[-3, 0] = adv
             drawn[n] = [pen.keep(n, p) for pen, p in zip(pens, own)]; plain.add(n); continue

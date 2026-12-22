@@ -64,11 +64,10 @@ class Source:
     def bar(self, o, w):
         p = self.at("H", o, w); ys = sorted({round(y) for y in p[:-4, 1]}); return ys[2] - ys[1]
 
-def solve(fn, target, w):
-    """The weight at which fn is target, near w."""
-    a, b = (w, w - .05) if w > 0 else (w, w + .05)
-    fa, fb = fn(a), fn(b)
-    return w + (target - fa) * (b - a) / (fb - fa)
+def solve(fn, target):
+    """The weight at which fn is target. Strokes grow in a straight line from Thin (-1) to Regular (0), and in another from there to Black (1)."""
+    regular = fn(0); side = 1 if target > regular else -1
+    return side * (target - regular) / (fn(side) - regular)
 
 # ---- Outlines ----------------------------------------------------------------------------------------------------------
 P = lambda x, y: np.array([x, y], float)
