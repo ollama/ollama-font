@@ -198,7 +198,7 @@ DRAW = {"iota": draw_iota, "tau": draw_tau, "t": draw_t, "tbar": lambda pen, nam
         **dict.fromkeys(("longs", "germandbls", "germandbls.1", *IN_TEXT), lambda pen, name: pen.keep(name, text_shape(pen, name)))}
 
 # ---- Open ends -----------------------------------------------------------------------------------------------------------
-WEIGHTS = {.2: .243, .4: .42, .6: .61, .8: .8}           # where Medium, SemiBold, Bold and ExtraBold sit between Regular (0) and Black (1), so that each step looks as large as the last; Inter has .18, .36, .54 and .76
+WEIGHTS = {.2: .205, .4: .4, .6: .6, .8: .8}           # where Medium, SemiBold, Bold and ExtraBold sit between Regular (0) and Black (1), so that each step looks as large as the last; Inter has .18, .36, .54 and .76
 OPEN_SHAPES = .85                                        # how far c, e and s in headlines go toward the openness they have in small text; 0 leaves every end level
 SOFT = ("c", "e", "s", "ae", "eturn", "eogonek", "uni0454", "uni044D", "uni0437", "uni04BD")
 CUT_LOW, CUT_CAP = ("a", "aogonek", "g"), ("C", "G", "G.1", "S", "two", "three", "three.1", "five", "question", "questiondown", "ampersand", "dollar", "cent", "uni042D", "uni0404", "uni04BC", "sterling")
