@@ -2,9 +2,10 @@
 
 What carries over, and what changes to fit the grid:
 
-  1. The weight, heights and curved ends are Ollama's. So is every letter that fits: n, h, u, v, x and z keep their width.
-  2. Round letters narrow by about 5%, capitals by 5 to 20%, m and w by 20 to 30%. A narrowed letter takes its horizontal drawing from a
-     heavier weight, so its strokes come out as thick as before. m, w, M and W are drawn a little lighter, or they would clog.
+  1. The weight, heights and curved ends are Ollama's.
+  2. Round letters keep about the width they have in small text, and n, h, u, v, x and z are 5% wider, which fills the cell and holds words
+     together. Most capitals narrow, by up to 20%, and m and w by 15 to 25%. A letter at another width takes its horizontal drawing from
+     another weight, so its strokes come out as thick as before. m, w, M and W are drawn a little lighter, or they would clog.
   3. f, t and r are half as wide again: their curves reach further and their crossbars are longer.
   4. i, j, l, r, I and 1 get flat serifs, which fill the cell and tell them apart.
   5. Code signs are drawn for code: hyphen, equals, plus, less, greater and asterisk share one height, dots are larger, and brackets
@@ -90,7 +91,8 @@ def place(p, share):
     lo, hi = p[:, 0].min(), p[:, 0].max(); return p + [(CELL - (hi - lo)) * share - lo, 0]
 
 # ---- Letters and figures: width against Ollama's at Regular and Black, and how much of the space left over goes on the left ------
-K = .98
+LOW, HIGH = (1.045, 1.0155), .995                        # on top of these: the lowercase at Regular and Black, and capitals and figures. Raise them if Ollama narrows, or letters stand too far apart in their cells
+def wider(base, w): return mix(LOW, w) if len(base) == 1 and base.islower() else HIGH
 TABLE = dict(a=(.97, .97, .43), b=(.95, .94, .56), c=(.95, .96, .505), d=(.95, .94, .44), e=(.95, .94, .52), g=(.95, .95, .415), h=(1.01, .98, .5), k=(.99, .97, .68),
     m=(.71, .69, .5), n=(1.01, .98, .5), o=(.95, .94, .5), p=(.95, .94, .56), q=(.95, .94, .44), s=(.99, .96, .5), u=(1.01, .98, .5), v=(1.01, .98, .5), w=(.80, .735, .5),
     x=(1.02, .99, .5), y=(1.01, .98, .495), z=(1.02, 1.0, .5), A=(.90, .88, .5), B=(.92, .90, .62), C=(.85, .85, .56), D=(.87, .86, .64), E=(.95, .95, .55), F=(.97, .97, .61),
@@ -100,14 +102,14 @@ TABLE = dict(a=(.97, .97, .43), b=(.95, .94, .56), c=(.95, .96, .505), d=(.95, .
 STROKE = dict(m=(.90, .845), w=(.86, .76), M=(.93, .89), W=(.84, .70), N=(.95, .95))
 MOST = 598 / 618                                         # no letter is wider than this much of the cell
 def letter(pen, n, base):
-    a, b, share = TABLE[base]; natural = np.ptp(pen.src.flat(base, pen.w)[:, 0]); w = min(natural * mix((a, b), pen.w) * K, CELL * MOST)
+    a, b, share = TABLE[base]; natural = np.ptp(pen.src.flat(base, pen.w)[:, 0]); w = min(natural * mix((a, b), pen.w) * wider(base, pen.w), CELL * MOST)
     if base != n: w *= np.ptp(pen.src.flat(n, pen.w)[:, 0]) / natural
     p = pen.fit(n, min(w, CELL * MOST), share, STROKE.get(base, 1.0))
     if n in LOWER: points, times = LOWER[n]; p[points, 1] *= times     # the middle of w and W stops short, which lets light in
     return p
 def width(pen, like):
     """How wide a Latin letter comes out here."""
-    a, b, _ = TABLE[like]; return min(np.ptp(pen.src.flat(like, pen.w)[:, 0]) * mix((a, b), pen.w) * K, CELL * MOST)
+    a, b, _ = TABLE[like]; return min(np.ptp(pen.src.flat(like, pen.w)[:, 0]) * mix((a, b), pen.w) * wider(like, pen.w), CELL * MOST)
 
 # Greek and Cyrillic: the Latin letter each takes its width from, times that width, then as above: the share of space on the left and the strokes.
 KIN = {
