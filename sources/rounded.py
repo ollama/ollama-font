@@ -11,7 +11,7 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
 from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
 import inter, ollama
-from inter import M
+from inter import M, P
 
 # Inter has three weights at each of two sizes. Round ends do not blend in a straight line between them, so they are drawn at
 # more, and what differs from Inter's straight blend is stored as a correction. Widths, and letters that need none, stay exactly Inter's.
@@ -375,12 +375,24 @@ def draw(job):
     assert all([on for contour in drawn for _, on in contour[i]] == flat for i in range(len(ms))), name
     return name, full, flat, [len(contour[0]) for contour in drawn]
 
+def hook_below(name, src):
+    """The hook of ę grows out of the very tip of the e. Once that tip is round, the corner of the hook would stand out beside it like a thorn, so the hook starts inside the tip and slides out from under it."""
+    ms, ctrl = src.masters(name)
+    if name != "eogonek": return ms
+    k = ctrl.endPts[0] + 1; near = lambda i: np.abs(ms[0][:k] - ms[0][i]).sum(1); t = next(i for i in range(k, len(ms[0]) - 4) if near(i).min() < 3 and ms[0][i][1] > 100); j = int(near(t).argmin()); out = []
+    assert [f & 1 for f in ctrl.flags[t:t + 5]] == [1, 0, 1, 0, 1] and ctrl.flags[j - 1] & 1
+    for m in ms:
+        m = m.copy(); inner, outer, end = m[j - 1], m[j], m[t + 4].copy(); half = np.hypot(*(outer - inner)) / 2; ahead = inter.unit(P(inner[1] - outer[1], outer[0] - inner[0])); middle = (inner + outer) / 2 - ahead * .68 * half      # of the round tip
+        start = middle + (outer - inner) * .18; far = np.hypot(*(end - start)); a, b = start + (outer - inner) * .12 - ahead * far * .165, end + inter.unit(m[t + 3] - end) * far * .315
+        m[t], m[t + 1], m[t + 2], m[t + 3] = start, a, (a + b) / 2, b; out.append(m)
+    return out
+
 def build(path):
     """Ollama, with round ends. Widths, spacing and kerning are not touched."""
     font = TTFont(path, recalcTimestamp=False); glyf = font["glyf"]; src = inter.Source(font)
     for n in font.getGlyphOrder(): font["gvar"].variations.get(n)
     stems = [float(np.ptp(m[:-4, 0])) for m in between(src.masters("l")[0])]
-    jobs = [(name, between(src.masters(name)[0]), [f & 1 for f in glyf[name].flags], [0, *(e + 1 for e in glyf[name].endPtsOfContours)], stems)
+    jobs = [(name, between(hook_below(name, src)), [f & 1 for f in glyf[name].flags], [0, *(e + 1 for e in glyf[name].endPtsOfContours)], stems)
             for name in font.getGlyphOrder() if glyf[name].numberOfContours > 0 and name != ".notdef"]
     with ProcessPoolExecutor() as pool:                  # each letter is drawn on its own, so all of them at once
         done = list(pool.map(draw, jobs, chunksize=8))
