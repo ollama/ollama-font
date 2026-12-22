@@ -134,10 +134,24 @@ def write_deltas(font, name, full, ends, adv, lsb):
         if any(v != (0, 0) for v in d): vs.append(TupleVariation(sup, d))
     font["gvar"].variations[name] = vs
 
+def heights(font):
+    """How far up and down the tallest letters reach at any master, since accents stand higher on heavy letters."""
+    glyf, seen, out = font["glyf"], {}, []
+    def box(n, at):
+        if (n, at) in seen: return seen[n, at]
+        coords, ctrl = glyf._getCoordinatesAndControls(n, font["hmtx"].metrics); y = np.array(coords, float)[:, 1]
+        for v in font["gvar"].variations.get(n) or []:
+            k = supportScalar(dict(at), v.axes)
+            if k: d = v.coordinates; y = y + k * np.array(iup_delta(d, list(coords), list(ctrl.endPts)) if None in d else d, float)[:, 1]
+        g = glyf[n]; parts = [(lo + s, hi + s) for c, s in zip(g.components, y) for lo, hi in [box(c.glyphName, at)]] if g.isComposite() else [(y[:-4].min(), y[:-4].max())] if len(y) > 4 else [(0, 0)]
+        seen[n, at] = min(p[0] for p in parts), max(p[1] for p in parts); return seen[n, at]
+    for s in SUPPORTS: out += [box(n, tuple((k, v[1]) for k, v in s.items())) for n in font.getGlyphOrder()]
+    return math.ceil(max(b[1] for b in out)), math.ceil(-min(b[0] for b in out))
+
 def close(font):
     """Recalculate what depends on the outlines, and turn smart dropout on for screens that still use it."""
-    tops = [(g.yMax, -g.yMin) for g in (font["glyf"][n] for n in font.getGlyphOrder()) if hasattr(g, "yMax")]
-    font["OS/2"].usWinAscent, font["OS/2"].usWinDescent = (max(v) for v in zip(*tops))
+    o = font["OS/2"]; o.usWinAscent, o.usWinDescent = heights(font); o.recalcAvgCharWidth(font)      # one height for every weight, or Windows cuts off the accents of the heavy ones
+    o.achVendID = "    "                                 # Ollama has no registered vendor code, and Inter's is not ours to use
     prep = font["prep"] = newTable("prep"); prep.program = Program(); prep.program.fromBytecode(bytes([0xB8, 0x01, 0xFF, 0x85, 0xB0, 0x04, 0x8D]))
     for t in ("MVAR", "HVAR", "VVAR"):
         if t in font: del font[t]

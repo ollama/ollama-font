@@ -273,7 +273,14 @@ def add_grid(font, pens, signed):
             if t.isUnicode(): t.cmap[u] = n
     font.setGlyphOrder(order); font["maxp"].numGlyphs = len(order)
 
-def text_size(path): return instantiateVariableFont(TTFont(path, recalcTimestamp=False), {"opsz": 14})
+def text_size(path):
+    font = instantiateVariableFont(TTFont(path, recalcTimestamp=False), {"opsz": 14}); stat = font["STAT"].table if "STAT" in font else None; axes = stat.DesignAxisRecord.Axis if stat else []
+    at = next((i for i, a in enumerate(axes) if a.AxisTag == "opsz"), None)
+    if at is not None:                                   # one size only, so the list of styles leaves size out
+        del axes[at]; stat.DesignAxisCount = len(axes); keep = stat.AxisValueArray.AxisValue = [v for v in stat.AxisValueArray.AxisValue if v.AxisIndex != at]; stat.AxisValueArray.AxisCount = len(keep)
+        for v in keep: v.AxisIndex -= v.AxisIndex > at
+        for i, a in enumerate(axes): a.AxisOrdering = i
+    return font
 def slanted_quotes(font):
     """Trade Ollama's round quotes and commas for slanted ones."""
     for n in font.getGlyphOrder(): font["gvar"].variations.get(n)

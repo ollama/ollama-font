@@ -778,6 +778,7 @@ def names(font, family, note, version):
     for i, v in {0: f"{c}. {note}", 1: family, 2: "Regular", 3: f"{ps}-Regular-{version}", 4: family, 5: f"Version {version}; based on Inter 4.1", 6: ps + "-Regular", 16: family, 17: "Regular", 25: ps}.items():
         nm.removeNames(nameID=i); nm.setName(v, i, 3, 1, 0x409)
     nm.removeNames(nameID=7)
+    for i, v in ((8, "Ollama"), (11, "https://ollama.com")): nm.removeNames(nameID=i); nm.setName(v, i, 3, 1, 0x409)      # who made this version; Rasmus Andersson stays as the designer
     for rec in nm.names:                                 # the named weights
         t = rec.toUnicode(); old = next((o for o in ("InterVariable", "Ollama") if t.startswith(o)), None)
         if rec.nameID > 255 and old: rec.string = ps + "-" + (t[len(old):].strip("-") or "Regular")

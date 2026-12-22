@@ -58,7 +58,7 @@ def static(path, family, weight, style, leaning):
     full = style if not leaning else "Italic" if style == "Regular" else f"{style} Italic"; ps = f"{family.replace(' ', '')}-{full.replace(' ', '')}"
     own = {1: family if plain else f"{family} {style}", 2: full if plain else "Italic" if leaning else "Regular", 3: f"{ps}-{font['head'].fontRevision:.3f}", 4: family if full == "Regular" else f"{family} {full}", 6: ps}
     for i, v in {**own, **({} if plain else {16: family, 17: full})}.items(): nm.removeNames(nameID=i); nm.setName(v, i, 3, 1, 0x409)
-    bold = style == "Bold"; font["OS/2"].usWeightClass = weight; font["head"].macStyle = bold | leaning << 1
+    bold = style == "Bold"; font["OS/2"].usWeightClass = weight; font["OS/2"].recalcAvgCharWidth(font); font["head"].macStyle = bold | leaning << 1
     font["OS/2"].fsSelection = font["OS/2"].fsSelection & ~0b1100001 | bold << 5 | leaning | (not bold and not leaning) << 6
     return font
 
