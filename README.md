@@ -2,7 +2,10 @@
 
 The typefaces of [Ollama](https://ollama.com).
 
-![The alphabet in Ollama, Ollama Rounded and Ollama Mono](specimen.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="specimen-dark.png">
+  <img alt="The alphabet in Ollama, Ollama Rounded and Ollama Mono" src="specimen.png">
+</picture>
 
 ## Install
 
